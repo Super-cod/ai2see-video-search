@@ -30,7 +30,11 @@ I verified that the two indexes have identical global embedding arrays, video ro
 
 The final answer check requires both a matching clip and a timestamp in an inclusive [development window](../eval/stage2_windows.json). [Baseline](../reports/stage2/baseline/evaluation.json) to [Stage 2](../reports/evaluation.json) went from 11 to 13 correct clips and 9 to 13 window hits. The eight new questions went from 4/8 to 8/8. The five earlier windows are unchanged. The previously saved two-clip results also passed those five checks.
 
-**Regression.** The earlier bus answer moved from 17.00 s to 19.50 s, with more overlap from the red SUV. Both pass. The 21.00 s frame rose from 10th to fourth even though the bus is partly out of frame. Top-five hits dropped from five to four. The cyclist gained one top-five hit. The other three earlier questions retained five top-five hits each. For the backpack, the partly obscured 6.50 s frame dropped from fifth to 15th. The hydrant, dispensers and snacks are visible for most or all of their clips, so their broad windows mainly check scene selection. The method does not establish precise localization of those objects.
+**Regression.** The earlier bus answer moved from 17.00 s to 19.50 s, with more overlap from the red SUV. Both pass. The 21.00 s frame rose from 10th to fourth even though the bus is partly out of frame. Top-five hits dropped from five to four. The cyclist gained one top-five hit. The other three earlier questions retained five top-five hits each.
+
+### Small objects
+
+Q06–Q09 already passed 4/4 on the baseline. Stage 2 showed no top-one improvement on these questions. The backpack window accepts 109 of 120 sampled times in V1. The other three windows accept all 120 samples in their respective clips. These checks say little about precise object localization. For the backpack the partly obscured frame at 6.50 s fell from fifth to 15th, while the number of valid top-five frames improved from four to five.
 
 ## Sensitivity to wording
 
@@ -48,6 +52,23 @@ I wrote [24 alternative descriptions](../eval/paraphrases.json) before editing t
 Nine queries gained an in-window answer and none lost one. The rule for “the stands” stopped treating Q08-1 as a request for a standing person. The answer changed from V4 to V1, still missing the dispensers in V3. Q12-1, Q12-3 and Q12-4 all went to V1 despite activating the reach cue. An extended arm alone cannot establish which object a person is reaching for.
 
 The matcher looks for a person or a short action-led caption. For example, picking something up from the floor favors a bend, while picking it up from a counter favors arm extension. These are approximations. A crouch need not involve forward flexion, a grasp need not involve an extended arm, and unfamiliar subject nouns can bypass pose scoring. The original description still goes to CLIP.
+
+### Fresh phrases after freezing retrieval
+
+I fixed [ten new descriptions](../eval/fresh_phrases.json) and their original question IDs before running the published retrieval code at `99514e4` once. These phrases were held out from rule development. They were written with AI assistance and reuse the same clips, target events and windows. They provide a wording check on familiar footage. No weights, rules or labels were changed in response.
+
+| Target | Phrases | Right clip | In window |
+|---|---:|---:|---:|
+| Small objects | 4 | 4 | 4 |
+| Standing | 1 | 1 | 0 |
+| Bending | 2 | 1 | 1 |
+| Reaching | 2 | 1 | 0 |
+| Rising | 1 | 0 | 0 |
+| Total | 10 | 7 | 5 |
+
+The [run log](../reports/stage2/fresh-run.json) shows that four of six interaction phrases went through scene search. For example, “who is standing” lacked a recognized actor and “doubles over” missed the bend rule. F05 and F08 selected the right video at 0 s, outside the event windows. F09 activated reach scoring and still chose V1 instead of V3. See [all ten answers](../reports/stage2/fresh-answers.json). Run `python -m eval.review` to score the saved predictions and verify the scene timing calculation offline.
+
+Only four action categories currently activate person crops at query time. Carrying a box and shaking hands fall back to scene scoring. A useful follow-up would compare person appearance against scene scoring for unsupported interactions, with controls for incidental people and a check on refinement cost.
 
 ### Removing one cue at a time
 
@@ -73,7 +94,7 @@ For a recognized action, the visual score is 0.40 times whole-frame cosine, 0.25
 - Rising requires upward shoulder movement through the candidate instant. It associates nearby detections about one second before and after within the clip. Crowds can cause identity swaps. Q13 has just one qualifying sample in the top five. The clip shows the person seated at 8.5 s, halfway up at 9.5 s and upright by 10 s.
 - For sustained poses a 1:2:1 weighted mean smooths adjacent frame scores without crossing clip boundaries. Q12 moved from an ambiguous 47.00 s to a clearer reach at 46.50 s. Rising stays unsmoothed. No action score is compared against a bare cosine in refinement.
 
-The coefficients and vocabulary are hand-designed development choices. They can fail on unfamiliar wording, lighting, small subjects and occlusion. The broad Q12 window also admits ambiguous poses near the table. The labels and follow-up inspections come from the same videos used to develop these rules.
+The pose bonus can reverse a visual lead smaller than 0.10. It can favor a convincing posture near the wrong object. The cue removal results show sensitivity to this term on four examples, and do not establish an optimal weight. The coefficients and vocabulary are hand-designed development choices. They can fail on unfamiliar wording, lighting, small subjects and occlusion. The broad Q12 window also admits ambiguous poses near the table. The labels and follow-up inspections come from the same videos used to develop these rules.
 
 ## Cost
 
@@ -84,6 +105,8 @@ I reused the Stage 2 index because only query processing changed. The [new batch
 The [new timing run](../reports/stage2/wording-repeat.json) used one warm-up and five timed passes, with identical answers across passes. The 65 combined observations averaged 693.56 ms, with median 873.40 ms and p95 1206.64 ms. The previous median was 476.40 ms. Most of the increase in mean time came from refinement, which rose from 383.67 to 650.59 ms. The same nine questions used refinement and the code for that step was unchanged. The runs were separate, so the measurements do not isolate the cost of the new text rules.
 
 ### Original four-clip experiment at dc5872b
+
+For Q01–Q09, both methods refine the winning frame. Summing coarse search and refinement per query across five measured passes gives 45 observations per method. Mean latency rose from 424.89 to 573.72 ms (+35.0%). For Q10–Q13 the mean fell from 443.71 to 16.90 ms because Stage 2 skips refinement. Averaging over all 13 hides the scene slowdown.
 
 Windows, NVIDIA RTX 3050 Laptop GPU, Python 3.11.9, PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128, Transformers 4.57.6 and FFmpeg 9.1. Both builds use 480 samples over four minutes. The extra 1,440 scene crops and 1,763 person crops increase the number of CLIP image inputs from 480 to 3,683. Pose detection also runs on every indexed frame.
 

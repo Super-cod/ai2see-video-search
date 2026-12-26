@@ -1,10 +1,16 @@
 # Find the moment / Stage 2
 
+**Stage 2 branch** [`stage2/details`](https://github.com/Super-cod/ai2see-video-search/tree/stage2/details) · **Frozen retrieval code** [`99514e496130cca221e40457572406483b154a71`](https://github.com/Super-cod/ai2see-video-search/commit/99514e496130cca221e40457572406483b154a71)
+
+This report adds an evaluation of that frozen code. For the full snapshot including the report, use `git rev-parse HEAD` on the updated Stage 2 branch.
+
 Search four silent clips with natural-language questions. The command line returns one video ID, timestamp and ranking score per question.
 
 **Result on the supplied development set.** The frozen baseline returned a frame inside the reviewed window for 9 of 13 questions. Stage 2 returned 13 of 13. All four changes from miss to hit were interactions. The four small-object queries already passed on the global baseline. The windows were selected after inspecting the baseline, and I used the same clips to develop the rules. This is a regression check on one packet, not a held-out accuracy estimate.
 
-**Sensitivity to wording.** I wrote 24 variants of the eight new questions. Expanding the action rules improved interaction hits from 4/16 to 13/16. Object hits stayed at 7/8. Three of the four ways of describing a reach still selected the wrong clip. [Per-query results and tests of each cue](notes/stage2-findings.md#sensitivity-to-wording) use the same development windows.
+**Sensitivity to wording.** On 24 variants used during rule development, window hits rose from 11 to 20. On [ten fresh phrases](notes/stage2-findings.md#fresh-phrases-after-freezing-retrieval) run once after freezing retrieval, the right clip won 7/10 times and the right window won **5/10**. All four object descriptions passed, but only one of six interactions did. The same footage and labels were used throughout.
+
+**Latency.** In the original four-clip comparison, Q01–Q09 took **35% longer** on average after warm-up (424.89 to 573.72 ms per query, including refinement). The four interaction queries skipped refinement, lowering the overall mean even as p95 rose from 586.86 to 854.62 ms. A [later run](notes/stage2-findings.md#wording-revision) measured 693.56 ms mean and 1206.64 ms p95 across all 13.
 
 [Questions](queries.json) / [Baseline answers](reports/stage2/baseline/answers.json) / [Stage 2 answers](answers.json) / [Full contact sheet](reports/contact_sheet.jpg) / [Experiment and limitations](notes/stage2-findings.md)
 
@@ -66,6 +72,7 @@ python -m eval.paired --index index --out reports/stage2 --illustrate Q11
 python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/stage2/wording-repeat.json
 python main.py search --index index --queries eval/paraphrases.json --out reports/stage2/paraphrases-after.json
 python -m eval.diagnostics --index index
+python -m eval.review
 ```
 
 The first Stage 2 commit, `c3d7eb0`, saved the baseline results and [prediction](notes/stage2-hypothesis.md) before evaluating the new method. To reproduce the baseline independently, check out `a0851d1c2b772ffa639785b4111a40f0717fac34` in a separate worktree. Use that checkout's two CLI commands with all four videos, a separate output index and the **combined** queries file from this snapshot. The previous two-clip results remain available at that commit.

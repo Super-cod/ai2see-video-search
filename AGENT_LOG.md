@@ -8,6 +8,7 @@
 | Check for regressions and cost. | Compared earlier answers and top-five evidence on both indexes. The bus lost one top-five hit, while the cyclist gained one. | Report the regression, additional disk and build costs, and the difference in local refinement policy. |
 | Check the reviewer's wording concern. | Wrote 24 variants and ran them on dc5872b before editing. Tested noun uses of stands, alternative actions and ambiguous object handling. All 13 original outputs remained byte-identical. | Expanded the action rules. Logged all four remaining paraphrase misses and avoided treating these as held-out measurements. |
 | Verify the contribution of each cue. | Replayed each original action query while removing pose, color or smoothing separately. Only removing pose reduced the hit count. | Recorded the exact winning frames for every condition and retained the original scoring weights. |
+| Check fresh wording after the code freeze. | Fixed ten phrases and their targets, ran 99514e4 once and scored against existing windows. Seven clips and five timestamps passed. Checked the 35% scene slowdown on 45 observations per method. | Report the interaction misses separately, leave retrieval unchanged and distinguish the tested code SHA from the report snapshot. |
 
 AI assistance covered implementation, inspection of sampled frames, scoring, tests and writing. Evaluation windows are retrospective visual judgments. No official answer key was available.
 
