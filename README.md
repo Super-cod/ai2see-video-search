@@ -1,47 +1,54 @@
-# Find the moment / Stage 3
+# Find the moment / Stage 4
 
-Search four video clips with a natural-language question. The system returns a clip and timestamp when the evidence passes a check. Otherwise it returns `{"id":"demo","status":"NOT_FOUND"}`.
+Search video clips with a natural-language question. The system returns a clip and timestamp, or `{"id":"demo","status":"NOT_FOUND"}` when the evidence is weak. It handles questions that depend on event order.
 
-**The frozen baseline produced 15 correct answers out of 20. Stage 3 produced 18.** It removed all four false matches for absent requests and lost one valid result, the gym drink dispensers. Both versions chose the wrong clip for the snack-table exchange.
+**22 of 24 public queries are correct, up from 18 with the frozen Stage 3 system. Median warm latency fell from 348 to 38 ms per query.**
 
-**Rejection generalizes poorly.** Two of the four absent requests were used for calibration. A separate reviewer reported only 3 correct rejections among 16 additional absent requests. I reproduced false matches for a dog, a motorcycle and a volleyball net using reconstructed prompts. Even the cyclist decision changed when I removed another clip. [Review results and reproduction steps](notes/stage3-findings.md#additional-rejection-checks) · [Six failure frames](reports/stage3/review-frames.jpg)
+| | Frozen Stage 3 | Stage 4 |
+|---|---:|---:|
+| Correct answers | 18/24 | 22/24 |
+| Ten extra order questions | 5/10 | 8/10 |
+| Warm median / p95 | 348 / 2,308 ms | 38 / 196 ms |
+| Index build / size | 124 s / 3.86 MB | 165 s / 7.51 MB |
 
-| Local evaluation | Queries | Baseline correct | Stage 3 correct | False matches removed | Valid hits lost |
-|---|---:|---:|---:|---:|---:|
-| Calibration | 8 | 6 | 8 | 2 | 0 |
-| Separate evaluation | 12 | 9 | 10 | 2 | 1 |
-| All | 20 | 15 | 18 | 4 | 1 |
+A correct answer needs the right clip and a timestamp inside a reviewed interval, or a rejection for an absent request. The intervals are local judgments on familiar footage, with no official answer key. Laptop speed drifted between runs, so read the latency with [the per-run numbers](notes/stage4-report.md#one-bottleneck-timestamp-refinement).
 
-A correct answer requires the right clip **and** a timestamp inside a visually reviewed interval, or a rejection for an absent request. Of 16 genuine requests, 14 landed inside their window, one was rejected and one was mislocalized. The 12 evaluation questions were excluded from rejection tuning. All use familiar footage and eight were used during earlier retrieval development. These are local judgments, with no official answer key.
+**Known weaknesses.** Q08 is wrongly rejected and Q19 returns the wrong clip. Rejection generalizes poorly: a separate review of Stage 3 reported only 3 correct rejections among 16 additional absent requests, and that rule is almost unchanged.
 
-[20 questions](queries.json) · [Frozen answers](reports/stage3/baseline/answers.json) · [New answers](answers.json) · [All results by query](reports/stage3/evaluation.json) · [Calibration and errors](notes/stage3-findings.md) · [Agent log](AGENT_LOG.md)
+[Stage 4 report](notes/stage4-report.md) · [Answers](answers.json) · [Contact sheet](reports/stage4/contact_sheet.jpg) · [Results by query](reports/stage4/evaluation.json) · [Measurements](reports/stage4/performance.json) · [Agent log](AGENT_LOG.md)
 
-## What changed
+## How it works
 
-The [Stage 2 retriever](https://github.com/Super-cod/ai2see-video-search/tree/ec904defddec853f71846b094b57599c91e2e563) ranks frames at 2 fps with CLIP, overlapping crops, and person-level features for supported actions. An ordered query can also restrict the candidate times. I kept the existing index and ranking weights.
+1. **Index.** Decode each clip once at 6 fps. Every third frame forms the 2 fps search grid, with CLIP vectors for the whole frame, three overlapping crops and up to six detected people, plus their pose. The in-between frames store whole-frame and crop vectors for refining a timestamp.
+2. **Search.** Rank the grid by scene similarity. Supported actions add pose and clothing evidence. "X passing in front of Y" looks for Y being hidden as X arrives.
+3. **Order.** "Y after X", "After X, show Y", "once" and "before" are parsed with rules. The clip is chosen on evidence for both events. The search then keeps only frames after X ends or before X starts.
+4. **Reject.** Return NOT_FOUND when visual support is weak, the subject or color fits better elsewhere, or the order is impossible.
 
-The [rejection check](videoseek/rejection.py) tests the proposed moment on the fixed grid before any higher-rate refinement. It measures visual support without pose bonuses, checks whether a foreground phrase matches more strongly elsewhere, and compares explicit object colors against alternatives. It also rejects an impossible ordering. A retained scene candidate can then be refined at 6 fps. Scores in FOUND answers are ranking values, not probabilities.
+Scores in FOUND answers rank frames within one question. They are not probabilities.
 
-![Eight visual checks, including the two mistakes](reports/stage3/evidence.jpg)
+## Run
 
-[Baseline contact sheet](reports/stage3/baseline/contact_sheet.jpg) · [Stage 3 contact sheet](reports/stage3/contact_sheet.jpg) · [Decision diagnostics](reports/stage3/run_stats.json)
-
-## Reproduce locally
-
-Use Python 3.11, FFmpeg and ffprobe on PATH. The tested PyTorch and torchvision versions are in [requirements.txt](requirements.txt). Choose compatible builds for the machine. First use downloads pretrained CLIP and Keypoint R-CNN weights. Supply the four clips as V1.mp4 through V4.mp4 in a separate directory. Run from the repository root.
+Use Python 3.11 with FFmpeg and ffprobe on PATH. [requirements.txt](requirements.txt) lists the tested versions. Choose PyTorch and torchvision builds that suit the machine. The first run downloads about 842 MB of pretrained weights. Keep the clips outside the repository.
 
 ```sh
 python -m pip install -r requirements.txt
 python main.py index --videos ../videos --out ../video-index
-python main.py search --index ../video-index --videos ../videos --queries queries.json --out answers.json --stats-out reports/stage3/run_stats.json
-python main.py report --index ../video-index --videos ../videos --queries queries.json --answers answers.json --out reports/stage3/contact_sheet.jpg
-python -m eval.rejection --out reports/stage3/evaluation.json
-python -m unittest discover -s tests
+python main.py search --index ../video-index --queries queries.json --out answers.json
 ```
 
-An existing four-clip Stage 2 index can be reused. The scorer and tests run without model weights or source videos. Use `python -m eval.rejection` to inspect the committed results without rewriting them. The historical `eval.score` command defaults to the archived 13 Stage 2 answers. The Stage 3 reports live under `reports/stage3/`.
+Build a new index for Stage 4. Older indexes still open, but they need `--videos` and refine more slowly.
 
-To replay the baseline, check out `ec904defddec853f71846b094b57599c91e2e563` in a separate worktree. Run its search command using absolute paths to the same index, videos, current 20-question file and a separate output file. Supply that file to `python -m eval.rejection --baseline PATH` from this checkout.
+Checks, tests and measurements:
+
+```sh
+python -m unittest discover -s tests
+python -m eval.final
+python main.py report --index ../video-index --videos ../videos --queries queries.json --answers answers.json --out reports/stage4/contact_sheet.jpg
+python -m eval.latency --index ../video-index --videos ../videos --out latency.json
+python -m eval.performance
+```
+
+To repeat the baseline, check out `5b76e2923f871311a3d5d8b21b7d1a9e1721c6e1` in a separate worktree, copy in `eval/latency.py` and pass this 24-question file. Earlier work: [Stage 3](notes/stage3-findings.md), [Stage 2](notes/stage2-findings.md), [Stage 1](notes/stage1-findings.md).
 
 ## Attribution
 

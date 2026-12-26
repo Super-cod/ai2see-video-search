@@ -58,7 +58,7 @@ def compare(labels, calibration, before, after):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", default="reports/stage3/baseline/answers.json")
-    parser.add_argument("--answers", default="answers.json")
+    parser.add_argument("--answers", default="reports/stage3/answers.json")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     config = load("eval/stage3_cases.json")

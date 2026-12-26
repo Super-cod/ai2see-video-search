@@ -1,7 +1,7 @@
 """Search saved scene and interaction vectors.
 
 Ordinary queries use the same whole-frame / tile formula on the index and
-during local refinement. Pose queries stay on the index grid: a new global
+during local refinement, which reads frames encoded at index time. Pose queries stay on the index grid: a new global
 cosine cannot be compared to a score that also includes posture and color.
 The returned score is a ranking statistic, not a calibrated probability.
 """
@@ -19,7 +19,7 @@ import numpy as np
 from .embed import ClipEmbedder
 from .frames import frames_in_window
 from .index import IndexReader
-from .ranking import rank, scene_score
+from .ranking import passing_in_front, rank, scene_score
 from .rejection import decide
 from .regions import detail_views
 from PIL import Image
@@ -59,11 +59,50 @@ def _in_order(times, pivot, after, margin):
     return (delta > 0) & (delta >= margin)
 
 
-def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
-    """Score all anchors per clip. Never compare times from separate videos."""
+def _saved_window(index: IndexReader, video_id: str, center: float, window_s: float, qvec, constraint):
+    """Refinement from the saved in-between frames. Returns (scores, times)."""
+    d = index.dense
+    rows = np.flatnonzero((d["video_idx"] == index.video_ids.index(video_id))
+                          & (np.abs(d["times"] - center) < window_s))
+    if constraint and not constraint["fallback"]:
+        rows = rows[_in_order(d["times"][rows], constraint["boundary_s"],
+                              constraint["kind"] == "after", constraint["margin_s"])]
+    return scene_score(d["full"][rows] @ qvec, d["tiles"][rows] @ qvec), d["times"][rows]
+
+
+def _event_extent(times, scores, peak):
+    """First and last time of the event around its peak, at half of its height.
+
+    The floor is a low percentile of the same clip, so no absolute score is
+    needed. Gaps of up to one second are bridged, longer ones end the event.
+    """
+    padded = np.pad(scores, 1, mode="edge")
+    curve = (padded[:-2] + 2*padded[1:-1] + padded[2:]) / 4
+    level = (curve[peak] + np.percentile(curve, 20)) / 2
+    ends = []
+    for step in (-1, 1):
+        last = i = peak
+        while 0 <= i + step < len(times) and abs(times[i + step] - times[last]) <= 1.0:
+            i += step
+            if curve[i] > level:
+                last = i
+        ends.append(float(times[last]))
+    return ends
+
+
+def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint, subject_scores):
+    """Pick one clip on joint evidence, then keep the frames on the right side.
+
+    Times from separate videos are never compared. A clip needs support for the
+    anchors and for the requested moment. The anchor must also stand out from
+    the rest of its clip: something that looks the same throughout never starts
+    or ends, so it cannot order anything.
+    """
     phrases = constraint.anchors
-    scores = np.stack([index.embeddings @ embedder.embed_text(p) for p in phrases])
+    scores = np.stack([rank(index, embedder.embed_text(p), p)[0] for p in phrases])
     after = constraint.kind == "after"
+    side = 0 if constraint.boundary == "onset" else 1
+    pick = max if after else min
     candidates = []
     for vi, video_id in enumerate(index.video_ids):
         rows = np.flatnonzero(index.video_idx == vi)
@@ -71,15 +110,22 @@ def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
             continue
         best = rows[np.argmax(scores[:, rows], axis=1)]
         peaks = scores[np.arange(len(phrases)), best]
-        # A viable clip needs time on the requested side of every anchor.
-        boundary = int(np.argmax(index.times[best]) if after else np.argmin(index.times[best]))
-        pivot = float(index.times[best[boundary]])
-        valid = rows[_in_order(index.times[rows], pivot, after, constraint.margin_s)]
-        candidates.append((float(peaks.mean()), bool(valid.size), video_id,
-                           best, peaks, boundary, valid, rows))
+        extents = [_event_extent(index.times[rows], s[rows], int(np.argmax(s[rows]))) for s in scores]
+        # An anchor that stays visible to the edge of the clip has no usable end.
+        # Its strongest moment is then the best available boundary.
+        for source, limits in (("event " + constraint.boundary, [e[side] for e in extents]),
+                               ("peak", [float(index.times[j]) for j in best])):
+            pivot = pick(limits)
+            valid = rows[_in_order(index.times[rows], pivot, after, constraint.margin_s)]
+            if valid.size:
+                break
+        prominence = peaks - np.percentile(scores[:, rows], 20, axis=1)
+        joint = float((peaks + prominence).mean() + subject_scores[rows].max())
+        candidates.append((joint, bool(valid.size), video_id, best, peaks,
+                           limits.index(pivot), pivot, source, valid, rows))
 
     # Rank by visual evidence. Available time breaks exact ties only.
-    _, feasible, video_id, best, peaks, boundary, valid, rows = max(
+    _, feasible, video_id, best, peaks, chosen, pivot, source, valid, rows = max(
         candidates, key=lambda c: c[:2]
     )
     found = [
@@ -87,16 +133,17 @@ def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
          "score": round(float(score), 4)}
         for phrase, j, score in zip(phrases, best, peaks)
     ]
-    pick = found[boundary]
     mask = np.zeros(len(index.times), dtype=bool)
     fallback = not feasible
     if fallback:
-        print(f"[warn] no ordered sample in strongest anchor clip {video_id}", file=sys.stderr)
+        print(f"[warn] no ordered sample in strongest clip {video_id}", file=sys.stderr)
     mask[valid if feasible else rows] = True
     return mask, {
         "kind": constraint.kind,
         "anchors": found,
-        "chosen_anchor": pick,
+        "chosen_anchor": found[chosen],
+        "boundary_s": round(pivot, 3),
+        "boundary_source": source,
         "margin_s": constraint.margin_s,
         "fallback": fallback,
         "allowed_frames": int(mask.sum()),
@@ -189,11 +236,16 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
         qvec = embedder.embed_text(subject_text)
         subject_vectors.append(qvec)
         sims, mode = rank(index, qvec, subject_text)
+        if mode == "scene":
+            crossing = passing_in_front(index, embedder, subject_text)
+            if crossing is not None:
+                # The bonus is not a cosine, so this mode skips refinement.
+                sims, mode = sims + crossing, "crossing"
 
         mask = np.ones(len(index), dtype=bool)
         diag = None
         if constraint:
-            mask, diag = _anchor_constraint(index, embedder, constraint)
+            mask, diag = _anchor_constraint(index, embedder, constraint, sims)
 
         masked = np.where(mask, sims, -np.inf)
         order = np.argsort(-masked, kind="stable") if diversify_results else [int(np.argmax(masked))]
@@ -235,7 +287,15 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
         refined = False
         video_path = index.video_path(best_video, videos_dir)
         local_search = refine and hit.mode in ("global", "scene")
-        if local_search and video_path:
+        saved = local_search and isinstance(index.dense, dict)
+        if saved:
+            t1 = time.perf_counter()
+            local, times = _saved_window(index, best_video, best_time, window_s, qvec, hit.constraint)
+            if len(times) and float(local.max()) > best_score:
+                best_score, best_time = float(local.max()), float(times[int(np.argmax(local))])
+                refined = True
+            refine_times.append(time.perf_counter() - t1)
+        elif local_search and video_path:
             t1 = time.perf_counter()
             with tempfile.TemporaryDirectory() as tmp:
                 paths, times = frames_in_window(
@@ -248,7 +308,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
                 )
                 if hit.constraint and not hit.constraint["fallback"]:
                     # A window around a valid coarse frame can cross the boundary.
-                    anchor = hit.constraint["chosen_anchor"]["time_s"]
+                    anchor = hit.constraint["boundary_s"]
                     margin = hit.constraint["margin_s"]
                     after = hit.constraint["kind"] == "after"
                     keep = [(p, t) for p, t in zip(paths, times)
@@ -273,7 +333,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
             refine_times.append(time.perf_counter() - t1)
         elif local_search:
             print(f"[warn] {q['id']}: source video for {best_video} not found, skipping refinement", file=sys.stderr)
-        if not local_search or not video_path:
+        if not saved and (not local_search or not video_path):
             refine_times.append(0.)
 
         hit.score = round(best_score, 4)
@@ -290,7 +350,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
             extra = ""
             if hit.constraint:
                 relation = "unordered fallback for" if hit.constraint["fallback"] else hit.constraint["kind"]
-                extra = f"  [{relation} {hit.constraint['chosen_anchor']['anchor']} @ {hit.constraint['chosen_anchor']['time_s']}s]"
+                extra = f"  [{relation} {hit.constraint['chosen_anchor']['anchor']}, {hit.constraint['boundary_source']} {hit.constraint['boundary_s']}s]"
             print(f"{q['id']}: {best_video} @ {hit.time_s:6.2f}s  score {hit.score:.4f}"
                   f"{' (refined)' if refined else ''}{extra}", flush=True)
             if hit.moved_by_diversity:
@@ -306,7 +366,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
         "decisions": decisions,
         "modes": [h.mode for h in hits],
         "coarse_query_ms": [round(t * 1000, 1) for t in coarse_times],
-        "refine_query_ms": [round(t * 1000, 1) for t in refine_times],
+        "refine_query_ms": [round(t * 1000, 2) for t in refine_times],
         "warm_total_s": round(warm_total_s, 4),
         "mean_query_ms": round(warm_total_s * 1000 / len(queries), 1) if queries else None,
         "frames_indexed": len(index),

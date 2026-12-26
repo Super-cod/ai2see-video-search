@@ -13,15 +13,19 @@ WINDOW_S = 1.0
 COLORS = "red green blue yellow white black orange pink brown gray".split()
 _BOUNDARY = re.compile(
     r"\s+(?:on|in|near|at|by|with|beside|behind|between|along|across|under|over|"
-    r"next to|outside|inside|against|from|through|passing|driving|riding|parked|"
+    r"next to|outside|inside|against|from|through|crossing|passing|driving|riding|parked|"
     r"moving|walking|running|resting|lying|sitting|standing|wearing)\b|[,;.]"
 )
 _HUMAN = re.compile(r"\b(?:person|someone|people|man|woman|child|pedestrian|customer|student)\b")
 
 
+# "dark clothes" names no object that a wide view can confirm or deny.
+_GENERIC_WEAR = re.compile(r"\b(?:clothes|clothing|outfit|attire)$")
+
+
 def focus_phrase(text, mode):
     """Extract a simple foreground phrase, avoiding generic human subjects."""
-    if mode not in ("scene", "global"):
+    if mode not in ("scene", "global", "crossing"):
         # Individual pose queries often have a stronger scene match elsewhere.
         return ""
     text = " ".join(text.lower().split())
@@ -30,6 +34,8 @@ def focus_phrase(text, mode):
         if " wearing " not in text:
             return ""
         phrase = _BOUNDARY.split(text.split(" wearing ", 1)[1], 1)[0]
+        if _GENERIC_WEAR.search(phrase):
+            return ""
     return re.sub(r"^(?:an?|the) ", "", phrase).strip()
 
 

@@ -24,7 +24,7 @@ def compare(index, encoder, question, label):
     after, mode = rank(index, vec, subject)
     mask = np.ones(len(index), bool)
     if constraint:
-        mask, _ = _anchor_constraint(index, encoder, constraint)
+        mask, _ = _anchor_constraint(index, encoder, constraint, after)
     ids = [index.video_ids[v] for v in index.video_idx]
     positive = np.array([in_window(label, v, t) for v, t in zip(ids, index.times)])
     rows = np.flatnonzero(mask)

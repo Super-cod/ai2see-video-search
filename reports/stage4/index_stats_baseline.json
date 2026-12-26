@@ -1,0 +1,76 @@
+{
+  "index_version": 2,
+  "created_at_utc": "2026-12-26T18:00:35Z",
+  "model": {
+    "image_text_model": "openai/clip-vit-base-patch32",
+    "revision": "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
+    "pose": "torchvision/keypointrcnn_resnet50_fpn:COCO_V1",
+    "embedding_dim": 512,
+    "weights_source": "huggingface:openai/clip-vit-base-patch32",
+    "device": "cuda",
+    "input_size_px": 224,
+    "frame_preprocessing": "full frame squashed to square (no centre crop)"
+  },
+  "sampling": {
+    "strategy": "uniform, one ffmpeg pass, timestamps from showinfo pts_time",
+    "fps": 2.0,
+    "frame_width_px": 640
+  },
+  "counts": {
+    "videos": 4,
+    "frames": 480,
+    "index_bytes": 3862423,
+    "person_views": 1763,
+    "tile_views": 1440
+  },
+  "timings": {
+    "model_load_s": 21.63,
+    "total_index_s": 124.16
+  },
+  "videos": [
+    {
+      "video_id": "V1",
+      "filename": "V1.mp4",
+      "duration_s": 60.0,
+      "frames": 120,
+      "sampling_fps": 2.0,
+      "frame_width_px": 640,
+      "extract_s": 6.5,
+      "embed_s": 3.31,
+      "regions_s": 22.37
+    },
+    {
+      "video_id": "V2",
+      "filename": "V2.mp4",
+      "duration_s": 60.0,
+      "frames": 120,
+      "sampling_fps": 2.0,
+      "frame_width_px": 640,
+      "extract_s": 4.79,
+      "embed_s": 2.11,
+      "regions_s": 12.57
+    },
+    {
+      "video_id": "V3",
+      "filename": "V3.mp4",
+      "duration_s": 60.0,
+      "frames": 120,
+      "sampling_fps": 2.0,
+      "frame_width_px": 640,
+      "extract_s": 4.93,
+      "embed_s": 2.21,
+      "regions_s": 18.11
+    },
+    {
+      "video_id": "V4",
+      "filename": "V4.mp4",
+      "duration_s": 60.0,
+      "frames": 120,
+      "sampling_fps": 2.0,
+      "frame_width_px": 640,
+      "extract_s": 3.92,
+      "embed_s": 1.65,
+      "regions_s": 17.76
+    }
+  ]
+}

@@ -1,3 +1,17 @@
+# Stage 4 agent log
+
+| Instruction | Check | Decision |
+|---|---|---|
+| Freeze the baseline first. | Ran `5b76e29` on all 24 queries. It missed Q21 to Q24. Reviewed V2, V3 and V4 at one-second steps, and the bus at half-second steps. | Recorded windows from the footage before changing the search code. |
+| Find why the order queries fail. | Printed scores per clip and per second. The anchor alone chose the wrong clip, and leading "After" was not parsed. | Added event extents, leading clauses and joint clip choice. |
+| Accept or reject the first joint score. | It gained three queries but lost Q05 to a room with no bus. The anchor rose 0.011 there and 0.048 in the right clip. | **Changed it.** The anchor must stand out in its clip. Added a regression test. |
+| Fix Q22 at 17 s, before the bus reaches the lift. | The lift's crop score fell from about 0.27 to 0.23 while hidden. | Added an occlusion cue. O07 shows it does not work for partly hidden objects. |
+| Check for overfitting. | Wrote ten order questions and windows before scoring the final rules: 5 to 8 of 10. The 41 earlier rewordings kept the same scores. | Froze the rules without fixing O06 and O07. |
+| Pick one bottleneck. | Profiled refinement: 679 ms in FFmpeg, 321 ms encoding. | Moved refinement to index time. Tests confirm the 2 fps pictures are byte-identical. |
+| Trust the timing? | The unchanged baseline ran twice as fast an hour later. | Alternated three runs of each version and published every run. |
+
+AI assistance (Claude) covered design, code, frame review, labels, tests, measurement and writing. The windows are AI-assisted visual judgments.
+
 # Stage 3 agent log
 
 | Task | Verification | Decision |
