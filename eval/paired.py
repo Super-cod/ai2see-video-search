@@ -101,7 +101,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--index", required=True)
     ap.add_argument("--videos")
-    ap.add_argument("--queries", default="queries.json")
+    ap.add_argument("--queries", default="reports/stage2/queries.json")
     ap.add_argument("--labels", type=Path, default=Path("eval/stage2_windows.json"))
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--illustrate", help="optional question ID for a paired contact sheet")

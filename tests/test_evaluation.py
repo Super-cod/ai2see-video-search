@@ -5,6 +5,7 @@ import numpy as np
 from eval.score import score
 from eval.benchmark import summary
 from eval.diagnostics import compare_phrases
+from eval.rejection import assess, compare
 from experiments.tiles_probe import metrics
 
 
@@ -27,6 +28,21 @@ class EvaluationTests(unittest.TestCase):
 
     def test_warm_summary(self):
         self.assertEqual(summary([1, 2, 3, 4, 10]), {"mean": 4., "median": 3., "p95": 8.8})
+
+    def test_stage3_separates_wrong_time_from_rejection(self):
+        labels = {"p": dict(self.labels[0], status="FOUND"), "n": {"status": "NOT_FOUND"},
+                  "late": dict(self.labels[0], status="FOUND")}
+        good = dict(self.answer, id="p", score=.3)
+        late = dict(good, id="late", time_s=3)
+        no = {"id": "n", "status": "NOT_FOUND"}
+        data = compare(labels, {"p"}, [good, late, dict(good, id="n")],
+                       [no, dict(no, id="p"), late])
+        self.assertEqual(data["all"]["false_matches_removed"], ["n"])
+        self.assertEqual(data["calibration"]["hits_lost"], ["p"])
+        self.assertEqual(data["evaluation"]["stage3"]["wrong_moment"], 1)
+        self.assertEqual(data["evaluation"]["stage3"]["false_rejection"], 0)
+        with self.assertRaises(ValueError):
+            assess(labels["n"], dict(no, score=.2))
 
     def test_rewordings_track_losses_even_when_totals_tie(self):
         good = dict(self.answer, id="q-1")

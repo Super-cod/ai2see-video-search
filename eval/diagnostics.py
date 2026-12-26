@@ -63,7 +63,7 @@ def main():
     index = IndexReader(args.index)
     encoder = ClipEmbedder(index.meta["model"]["image_text_model"])
     results = {"paraphrases": compare_phrases(phrases, labels, before, after),
-               "actions": ablate(index, encoder, load_queries("queries.json"), labels)}
+               "actions": ablate(index, encoder, load_queries("reports/stage2/queries.json"), labels)}
     (args.out / "diagnostics.json").write_text(json.dumps(results, indent=2) + "\n")
 
 

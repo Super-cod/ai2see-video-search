@@ -1,0 +1,222 @@
+{
+  "all": {
+    "queries": 20,
+    "genuine": 16,
+    "absent": 4,
+    "baseline": {
+      "hit": 15,
+      "wrong_moment": 1,
+      "false_rejection": 0,
+      "false_match": 4,
+      "correct_rejection": 0
+    },
+    "stage3": {
+      "hit": 14,
+      "wrong_moment": 1,
+      "false_rejection": 1,
+      "false_match": 0,
+      "correct_rejection": 4
+    },
+    "false_matches_removed": [
+      "Q14",
+      "Q16",
+      "Q18",
+      "Q20"
+    ],
+    "hits_lost": [
+      "Q08"
+    ]
+  },
+  "calibration": {
+    "queries": 8,
+    "genuine": 6,
+    "absent": 2,
+    "baseline": {
+      "hit": 6,
+      "wrong_moment": 0,
+      "false_rejection": 0,
+      "false_match": 2,
+      "correct_rejection": 0
+    },
+    "stage3": {
+      "hit": 6,
+      "wrong_moment": 0,
+      "false_rejection": 0,
+      "false_match": 0,
+      "correct_rejection": 2
+    },
+    "false_matches_removed": [
+      "Q14",
+      "Q16"
+    ],
+    "hits_lost": []
+  },
+  "evaluation": {
+    "queries": 12,
+    "genuine": 10,
+    "absent": 2,
+    "baseline": {
+      "hit": 9,
+      "wrong_moment": 1,
+      "false_rejection": 0,
+      "false_match": 2,
+      "correct_rejection": 0
+    },
+    "stage3": {
+      "hit": 8,
+      "wrong_moment": 1,
+      "false_rejection": 1,
+      "false_match": 0,
+      "correct_rejection": 2
+    },
+    "false_matches_removed": [
+      "Q18",
+      "Q20"
+    ],
+    "hits_lost": [
+      "Q08"
+    ]
+  },
+  "details": [
+    {
+      "id": "Q01",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q02",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q03",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q04",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q05",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q06",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q07",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q08",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "false_rejection"
+    },
+    {
+      "id": "Q09",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q10",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q11",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q12",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q13",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q14",
+      "split": "calibration",
+      "expected": "NOT_FOUND",
+      "baseline": "false_match",
+      "stage3": "correct_rejection"
+    },
+    {
+      "id": "Q15",
+      "split": "calibration",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q16",
+      "split": "calibration",
+      "expected": "NOT_FOUND",
+      "baseline": "false_match",
+      "stage3": "correct_rejection"
+    },
+    {
+      "id": "Q17",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "hit",
+      "stage3": "hit"
+    },
+    {
+      "id": "Q18",
+      "split": "evaluation",
+      "expected": "NOT_FOUND",
+      "baseline": "false_match",
+      "stage3": "correct_rejection"
+    },
+    {
+      "id": "Q19",
+      "split": "evaluation",
+      "expected": "FOUND",
+      "baseline": "wrong_moment",
+      "stage3": "wrong_moment"
+    },
+    {
+      "id": "Q20",
+      "split": "evaluation",
+      "expected": "NOT_FOUND",
+      "baseline": "false_match",
+      "stage3": "correct_rejection"
+    }
+  ]
+}

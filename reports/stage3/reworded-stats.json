@@ -1,0 +1,116 @@
+{
+  "model_load_s": 22.49,
+  "queries": 7,
+  "decisions": [
+    {
+      "id": "Q14-R",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [],
+      "visual": 0.32228
+    },
+    {
+      "id": "Q15-R",
+      "candidate": "V1",
+      "grid_s": 8.5,
+      "reasons": [],
+      "visual": 0.27387,
+      "subject": "little notice",
+      "subject_local": 0.2791,
+      "subject_gap": 0.00646
+    },
+    {
+      "id": "Q16-R",
+      "candidate": "V2",
+      "grid_s": 58.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.31598,
+      "subject": "yellow school bus",
+      "subject_local": 0.28467,
+      "subject_gap": 0.00571,
+      "requested_color": "yellow",
+      "best_color": "orange",
+      "color_gap": 0.01837
+    },
+    {
+      "id": "Q17-R",
+      "candidate": "V1",
+      "grid_s": 32.0,
+      "reasons": [],
+      "visual": 0.30061,
+      "subject": "beige purse",
+      "subject_local": 0.28245,
+      "subject_gap": 0.0138
+    },
+    {
+      "id": "Q18-R",
+      "candidate": "V4",
+      "grid_s": 52.0,
+      "reasons": [
+        "subject_stronger_elsewhere",
+        "competing_color"
+      ],
+      "visual": 0.34604,
+      "subject": "yellow biker helmet",
+      "subject_local": 0.2467,
+      "subject_gap": 0.0174,
+      "requested_color": "yellow",
+      "best_color": "gray",
+      "color_gap": 0.01515
+    },
+    {
+      "id": "Q19-R",
+      "candidate": "V1",
+      "grid_s": 59.0,
+      "reasons": [],
+      "visual": 0.29188
+    },
+    {
+      "id": "Q20-R",
+      "candidate": "V1",
+      "grid_s": 32.0,
+      "reasons": [],
+      "visual": 0.28453,
+      "subject": "red bike",
+      "subject_local": 0.26516,
+      "subject_gap": 0.00565,
+      "requested_color": "red",
+      "best_color": "black",
+      "color_gap": 0.01019
+    }
+  ],
+  "modes": [
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene"
+  ],
+  "coarse_query_ms": [
+    431.8,
+    69.6,
+    354.1,
+    63.6,
+    331.3,
+    33.4,
+    338.2
+  ],
+  "refine_query_ms": [
+    1131.4,
+    1178.7,
+    0.0,
+    1218.1,
+    0.0,
+    751.7,
+    985.7
+  ],
+  "warm_total_s": 6.8933,
+  "mean_query_ms": 984.8,
+  "frames_indexed": 480,
+  "ordering_fallbacks": [],
+  "diversity_moves": []
+}
