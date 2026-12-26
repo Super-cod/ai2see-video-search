@@ -20,6 +20,7 @@ from .embed import ClipEmbedder
 from .frames import frames_in_window
 from .index import IndexReader
 from .ranking import rank, scene_score
+from .rejection import decide
 from .regions import detail_views
 from PIL import Image
 from .temporal import normalise_query, parse_temporal
@@ -90,7 +91,7 @@ def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
     mask = np.zeros(len(index.times), dtype=bool)
     fallback = not feasible
     if fallback:
-        print(f"[warn] no ordered sample in strongest anchor clip {video_id}, using that clip without ordering", file=sys.stderr)
+        print(f"[warn] no ordered sample in strongest anchor clip {video_id}", file=sys.stderr)
     mask[valid if feasible else rows] = True
     return mask, {
         "kind": constraint.kind,
@@ -218,7 +219,18 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
     if diversify_results:
         diversify(hits)
 
-    for q, hit, qvec in zip(queries, hits, subject_vectors):
+    decisions = []
+    for i, (q, hit, qvec) in enumerate(zip(queries, hits, subject_vectors)):
+        t0 = time.perf_counter()
+        decision = decide(index, embedder, hit, qvec)
+        decisions.append(decision)
+        coarse_times[i] += time.perf_counter() - t0
+        if decision["reasons"]:
+            answers.append({"id": q["id"], "status": "NOT_FOUND"})
+            refine_times.append(0.)
+            if verbose:
+                print(f"{q['id']}: NOT_FOUND ({', '.join(decision['reasons'])})", flush=True)
+            continue
         best_score, best_time, best_video = hit.score, hit.time_s, hit.video_id
         refined = False
         video_path = index.video_path(best_video, videos_dir)
@@ -291,6 +303,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
     stats = {
         "model_load_s": round(model_load_s, 2),
         "queries": len(queries),
+        "decisions": decisions,
         "modes": [h.mode for h in hits],
         "coarse_query_ms": [round(t * 1000, 1) for t in coarse_times],
         "refine_query_ms": [round(t * 1000, 1) for t in refine_times],
