@@ -4,15 +4,61 @@ import re
 import numpy as np
 
 
+_ACTOR = re.compile(
+    r"\b(?:person|people|somebody|someone|anyone|individuals?|he|she|they|"
+    r"(?:wo)?m[ae]n|boys?|girls?|child(?:ren)?|kids?|adults?|guys?|lad(?:y|ies)|"
+    r"students?|workers?|shoppers?|pedestrians?|customers?|players?|passengers?|"
+    r"visitors?|employees?|staff|officers?|guards?|wearing|dressed)\b"
+)
+_RISE = re.compile(
+    r"\b(?:(?:get(?:s|ting)?|got|stand(?:s|ing)?|stood) up|rises?|rising|rose (?:up|from)|"
+    r"(?:get(?:s|ting)?|got) to (?:his|her|their) feet|"
+    r"(?:seated|sitting) to (?:a )?standing|push(?:es|ing)? up (?:out of|from))\b"
+)
+_BEND = re.compile(
+    r"\b(?:bend(?:s|ing)?|bent|stoop(?:s|ed|ing)?|crouch(?:es|ed|ing)?|"
+    r"lean(?:s|ed|ing)? (?:down|over|forward))\b"
+)
+_REACH = re.compile(
+    r"\b(?:reach(?:es|ed|ing)?|(?:extend(?:s|ed|ing)?|stretch(?:es|ed|ing)?(?: out)?|"
+    r"hold(?:s|ing)? out) (?:(?:an?|the|his|her|their|one) )?(?:hand|arm)s?)\b"
+)
+_PICK = re.compile(r"\b(?:pick(?:s|ed|ing)? up|grab(?:s|bed|bing)?)\b(?! (?:speed|attention|passengers)\b)")
+_STAND = re.compile(r"\b(?:stands?|standing|stood|upright|on (?:his|her|their) feet)\b")
+
+
 def action_kind(text):
-    for name, pattern in (
-        ("bend", r"\b(?:bend(?:s|ing)?|bent|stoop(?:s|ing)?)\b"),
-        ("reach", r"\b(?:reach(?:es|ing)?|extend(?:s|ing)? (?:a |an )?(?:hand|arm))\b"),
-        ("rise", r"\b(?:(?:get(?:s|ting)?|standing|stands?) up|rising|rises?)\b"),
-        ("stand", r"\b(?:standing|stands?)\b"),
-    ):
-        if re.search(pattern, text, re.I):
-            return name
+    """Choose a pose proxy. Preserve the original wording for CLIP."""
+    text = " ".join(text.casefold().split())
+    # Accept short verb-led captions too. A person detector cannot score
+    # the posture of a giraffe or the geometry of a bend in a road.
+    if not _ACTOR.search(text) and not re.match(
+            r"^(?:bending|stooping|crouching|leaning|reaching|grabbing|picking up|"
+            r"getting up|standing (?:by|near|beside|in|on|to|up))\b", text):
+        return None
+    if _BEND.search(text):
+        return "bend"
+    if _RISE.search(text):
+        return "rise"
+    if _REACH.search(text):
+        return "reach"
+    pick = _PICK.search(text)
+    if pick:
+        # An object on a counter may require only arm extension.
+        low = re.search(r"\b(?:floor|ground)\b", text[pick.end():])
+        return "bend" if low else "reach"
+    for match in _STAND.finditer(text):
+        word = match.group()
+        if word in ("stand", "stands"):
+            # Skip noun phrases like "the stands" or "by two music stands".
+            prefix = text[:match.start()]
+            noun = re.search(r"\b(?:(?:the|an?|one|two|some|several|\d+) (?:\w+ )?|"
+                             r"(?:in|by|beside|near|at|of|behind) )$", prefix)
+            if noun and not _ACTOR.search(noun.group()):
+                continue
+        if word == "standing" and re.match(r" (?:desk|water|lamp|fan)s?\b", text[match.end():]):
+            continue
+        return "stand"
     return None
 
 
@@ -116,7 +162,8 @@ def smooth(scores, video_idx):
     return total / weight
 
 
-def rank(index, vector, text):
+def rank(index, vector, text, *, use_pose=True, use_color=True, use_smoothing=True):
+    """Keyword switches let offline evaluation remove one cue at a time."""
     full = index.embeddings @ vector
     r = index.regions
     if not isinstance(r, dict):
@@ -129,11 +176,15 @@ def rank(index, vector, text):
     crop = r["people"] @ vector
     visual = .40*full[:, None] + .25*tiles.max(1)[:, None] + .35*crop
     # Bind all attributes to the same detection before taking a maximum.
-    actor = visual + .10*posture(index, kind, text) + .04*garment(text, r["rgb"])
+    actor = visual
+    if use_pose:
+        actor = actor + .10*posture(index, kind, text)
+    if use_color:
+        actor = actor + .04*garment(text, r["rgb"])
     valid = r["boxes"][..., 3] > r["boxes"][..., 1]
     best = np.where(valid, actor, -np.inf).max(axis=1)
     scores = np.where(valid.any(axis=1), best, scene)
     # A rise is a brief transition with its own before/after measurement.
-    if kind != "rise":
+    if use_smoothing and kind != "rise":
         scores = smooth(scores, index.video_idx)
     return scores, kind

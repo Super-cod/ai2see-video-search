@@ -4,7 +4,7 @@
 
 The [frozen baseline](../reports/stage2/baseline/answers.json) chose V1 at 53.50 s for Q11. Dark coats and bags are visible, but the question asks for one person bending over a bag on the floor. In the original hallway sequence the person bends at about 26 s, handles the bag and straightens near 35 s. The selected V4 frame at 30 s shows both hands down at the bag. Neighboring frames help confirm the person's shoes and bun, which are hard to identify during the bend.
 
-The [prediction](stage2-hypothesis.md) was that person crops with posture evidence would place at least one V4 frame from 26 to 35 s in the top five. All five Stage 2 choices fell inside that interval. The best whole-frame match in the interval ranked 163rd. Adding the person and scene crops alone moved that first hit to 121st. Geometry, color and smoothing together moved it to first. The comparison isolates the additional cues as a group. It cannot assign the gain to posture alone.
+The [prediction](stage2-hypothesis.md) was that person crops with posture evidence would place at least one V4 frame from 26 to 35 s in the top five. All five Stage 2 choices fell inside that interval. The best whole-frame match in the interval ranked 163rd. Adding the person and scene crops alone moved that first hit to 121st. Geometry, color and smoothing together moved it to first. The single-cue experiment below checks which components affected the winning frame.
 
 ![The same candidate frames ranked under both methods](../reports/stage2/comparison.jpg)
 
@@ -32,6 +32,36 @@ The final answer check requires both a matching clip and a timestamp in an inclu
 
 **Regression.** The earlier bus answer moved from 17.00 s to 19.50 s, with more overlap from the red SUV. Both pass. The 21.00 s frame rose from 10th to fourth even though the bus is partly out of frame. Top-five hits dropped from five to four. The cyclist gained one top-five hit. The other three earlier questions retained five top-five hits each. For the backpack, the partly obscured 6.50 s frame dropped from fifth to 15th. The hydrant, dispensers and snacks are visible for most or all of their clips, so their broad windows mainly check scene selection. The method does not establish precise localization of those objects.
 
+## Sensitivity to wording
+
+I wrote [24 alternative descriptions](../eval/paraphrases.json) before editing the matching rules. I used the same index, videos, CLIP prompts, normal search path and original windows for [the first Stage 2 implementation](../reports/stage2/paraphrases-before.json) at `dc5872b` and [the revised implementation](../reports/stage2/paraphrases-after.json). The rules and examples were developed together. Multiple questions target the same moment, so these are correlated development checks.
+
+| Original question | Variants | Before | After |
+|---|---:|---:|---:|
+| Q06–Q09 small objects | 8 | 7 | 7 |
+| Q10 standing | 4 | 2 | 4 |
+| Q11 bending | 4 | 1 | 4 |
+| Q12 reaching | 4 | 0 | 1 |
+| Q13 rising | 4 | 1 | 4 |
+| Total | 24 | 11 | 20 |
+
+Nine queries gained an in-window answer and none lost one. The rule for “the stands” stopped treating Q08-1 as a request for a standing person. The answer changed from V4 to V1, still missing the dispensers in V3. Q12-1, Q12-3 and Q12-4 all went to V1 despite activating the reach cue. An extended arm alone cannot establish which object a person is reaching for.
+
+The matcher looks for a person or a short action-led caption. For example, picking something up from the floor favors a bend, while picking it up from a counter favors arm extension. These are approximations. A crouch need not involve forward flexion, a grasp need not involve an extended arm, and unfamiliar subject nouns can bypass pose scoring. The original description still goes to CLIP.
+
+### Removing one cue at a time
+
+The [diagnostics](../reports/stage2/diagnostics.json) keep the person crops, text vector, frame grid and routing fixed. Each column disables one component of the full scorer. Entries show the top video and seconds. Bold entries miss the reviewed window.
+
+| Query | Full | Without pose | Without color | Without smoothing |
+|---|---|---|---|---|
+| Q10 | V3 8.0 | **V3 40.0** | V3 8.0 | V3 8.0 |
+| Q11 | V4 30.0 | **V1 53.5** | V4 28.0 | V4 33.0 |
+| Q12 | V3 46.5 | V3 47.5 | V3 46.5 | V3 47.0 |
+| Q13 | V4 9.5 | **V4 1.0** | V4 9.5 | V4 9.5 |
+
+Removing pose reduced hits from four to one. Q11 reverted to the same waiting-room frame that won under whole-frame search. For Q10 the pose term also includes the side preference, so the experiment cannot distinguish those effects. Removing color or smoothing separately changed some timestamps without losing a hit. Q13 never uses smoothing. Four examples cannot establish the value of each cue on new footage.
+
 ## Scoring
 
 Global and crop vectors use the same frozen CLIP weights, normalized prompt ensemble and float16 storage. The new scene crops cover 40% of the width and the middle 64% of the height, starting at 0%, 30% and 60% across the frame. They keep edges that a central crop can lose. A maximum over three crops offers extra chances for a high similarity, so compare ranks and hit counts rather than raw score gains.
@@ -46,6 +76,14 @@ For a recognized action, the visual score is 0.40 times whole-frame cosine, 0.25
 The coefficients and vocabulary are hand-designed development choices. They can fail on unfamiliar wording, lighting, small subjects and occlusion. The broad Q12 window also admits ambiguous poses near the table. The labels and follow-up inspections come from the same videos used to develop these rules.
 
 ## Cost
+
+### Wording revision
+
+I reused the Stage 2 index because only query processing changed. The [new batch](../reports/stage2/wording-run.json) took 9.4175 s after model loading. All 13 answers matched the original Stage 2 file byte for byte. The frame ranks and scores in the paired comparison were unchanged.
+
+The [new timing run](../reports/stage2/wording-repeat.json) used one warm-up and five timed passes, with identical answers across passes. The 65 combined observations averaged 693.56 ms, with median 873.40 ms and p95 1206.64 ms. The previous median was 476.40 ms. Most of the increase in mean time came from refinement, which rose from 383.67 to 650.59 ms. The same nine questions used refinement and the code for that step was unchanged. The runs were separate, so the measurements do not isolate the cost of the new text rules.
+
+### Original four-clip experiment at dc5872b
 
 Windows, NVIDIA RTX 3050 Laptop GPU, Python 3.11.9, PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128, Transformers 4.57.6 and FFmpeg 9.1. Both builds use 480 samples over four minutes. The extra 1,440 scene crops and 1,763 person crops increase the number of CLIP image inputs from 480 to 3,683. Pose detection also runs on every indexed frame.
 

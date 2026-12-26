@@ -37,6 +37,11 @@ class DetailTests(unittest.TestCase):
         scores, mode = rank(idx, vec, "a person bending over luggage")
         self.assertEqual(mode, "bend")
         self.assertEqual(int(np.argmax(scores)), 1)
+        without_pose, mode = rank(idx, vec, "someone crouching over luggage", use_pose=False)
+        self.assertEqual(mode, "bend")
+        self.assertEqual(int(np.argmax(without_pose)), 0)
+        with_pose, _ = rank(idx, vec, "someone crouching over luggage")
+        np.testing.assert_allclose(with_pose, scores)
 
     def test_no_pose_bonus_from_another_person(self):
         idx = example()

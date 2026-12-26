@@ -4,6 +4,8 @@ Search four silent clips with natural-language questions. The command line retur
 
 **Result on the supplied development set.** The frozen baseline returned a frame inside the reviewed window for 9 of 13 questions. Stage 2 returned 13 of 13. All four changes from miss to hit were interactions. The four small-object queries already passed on the global baseline. The windows were selected after inspecting the baseline, and I used the same clips to develop the rules. This is a regression check on one packet, not a held-out accuracy estimate.
 
+**Sensitivity to wording.** I wrote 24 variants of the eight new questions. Expanding the action rules improved interaction hits from 4/16 to 13/16. Object hits stayed at 7/8. Three of the four ways of describing a reach still selected the wrong clip. [Per-query results and tests of each cue](notes/stage2-findings.md#sensitivity-to-wording) use the same development windows.
+
 [Questions](queries.json) / [Baseline answers](reports/stage2/baseline/answers.json) / [Stage 2 answers](answers.json) / [Full contact sheet](reports/contact_sheet.jpg) / [Experiment and limitations](notes/stage2-findings.md)
 
 ## Run
@@ -57,14 +59,18 @@ Run these commands after indexing. Evaluation reads the windows offline. Retriev
 
 ```sh
 python -m unittest discover -s tests -v
-python main.py search --index index --queries queries.json --out answers.json --stats-out reports/run_stats.json
+python main.py search --index index --queries queries.json --out answers.json --stats-out reports/stage2/wording-run.json
 python main.py report --index index --queries queries.json --answers answers.json --out reports/contact_sheet.jpg
 python -m eval.score --answers answers.json --out reports/evaluation.json
 python -m eval.paired --index index --out reports/stage2 --illustrate Q11
-python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/repeat_stats.json
+python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/stage2/wording-repeat.json
+python main.py search --index index --queries eval/paraphrases.json --out reports/stage2/paraphrases-after.json
+python -m eval.diagnostics --index index
 ```
 
-The first Stage 2 commit, `c3d7eb0`, saved the baseline results and [prediction](notes/stage2-hypothesis.md) before implementation. To reproduce the baseline independently, check out `a0851d1c2b772ffa639785b4111a40f0717fac34` in a separate worktree. Use that checkout's two CLI commands with all four videos, a separate output index and the **combined** queries file from this snapshot. The previous two-clip results remain available at that commit.
+The first Stage 2 commit, `c3d7eb0`, saved the baseline results and [prediction](notes/stage2-hypothesis.md) before evaluating the new method. To reproduce the baseline independently, check out `a0851d1c2b772ffa639785b4111a40f0717fac34` in a separate worktree. Use that checkout's two CLI commands with all four videos, a separate output index and the **combined** queries file from this snapshot. The previous two-clip results remain available at that commit.
+
+The wording comparison uses a separate reference point. To regenerate `paraphrases-before.json`, run the paraphrase search above from a worktree at `dc5872b` with the current paraphrase file, the same Stage 2 index and the original videos. Pass absolute paths for these inputs and the output. Run the diagnostics from the latest checkout.
 
 ## Attribution
 

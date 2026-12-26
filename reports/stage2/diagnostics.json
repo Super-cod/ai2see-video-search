@@ -1,0 +1,115 @@
+{
+  "paraphrases": {
+    "count": 24,
+    "before": 11,
+    "after": 20,
+    "gained": [
+      "Q10-1",
+      "Q10-2",
+      "Q11-1",
+      "Q11-2",
+      "Q11-4",
+      "Q12-2",
+      "Q13-1",
+      "Q13-2",
+      "Q13-4"
+    ],
+    "lost": [],
+    "still_missed": [
+      "Q08-1",
+      "Q12-1",
+      "Q12-3",
+      "Q12-4"
+    ]
+  },
+  "actions": {
+    "Q10": {
+      "full": {
+        "video_id": "V3",
+        "time_s": 8.0,
+        "in_window": true
+      },
+      "no_pose": {
+        "video_id": "V3",
+        "time_s": 40.0,
+        "in_window": false
+      },
+      "no_color": {
+        "video_id": "V3",
+        "time_s": 8.0,
+        "in_window": true
+      },
+      "no_smoothing": {
+        "video_id": "V3",
+        "time_s": 8.0,
+        "in_window": true
+      }
+    },
+    "Q11": {
+      "full": {
+        "video_id": "V4",
+        "time_s": 30.0,
+        "in_window": true
+      },
+      "no_pose": {
+        "video_id": "V1",
+        "time_s": 53.5,
+        "in_window": false
+      },
+      "no_color": {
+        "video_id": "V4",
+        "time_s": 28.0,
+        "in_window": true
+      },
+      "no_smoothing": {
+        "video_id": "V4",
+        "time_s": 33.0,
+        "in_window": true
+      }
+    },
+    "Q12": {
+      "full": {
+        "video_id": "V3",
+        "time_s": 46.5,
+        "in_window": true
+      },
+      "no_pose": {
+        "video_id": "V3",
+        "time_s": 47.5,
+        "in_window": true
+      },
+      "no_color": {
+        "video_id": "V3",
+        "time_s": 46.5,
+        "in_window": true
+      },
+      "no_smoothing": {
+        "video_id": "V3",
+        "time_s": 47.0,
+        "in_window": true
+      }
+    },
+    "Q13": {
+      "full": {
+        "video_id": "V4",
+        "time_s": 9.5,
+        "in_window": true
+      },
+      "no_pose": {
+        "video_id": "V4",
+        "time_s": 1.0,
+        "in_window": false
+      },
+      "no_color": {
+        "video_id": "V4",
+        "time_s": 9.5,
+        "in_window": true
+      },
+      "no_smoothing": {
+        "video_id": "V4",
+        "time_s": 9.5,
+        "in_window": true
+      }
+    }
+  }
+}

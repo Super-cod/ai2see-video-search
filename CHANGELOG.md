@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26 - Stage 2 wording and cue review
+
+- Expanded action matching and filtered common noun uses of stand. Kept the index format and original CLIP query text unchanged.
+- Added 24 development paraphrases with predictions from both versions, controlled cue removal, regression tests and a new timing run.
+
 ## 2026-12-26 - Stage 2
 
 - Ran the untouched Stage 1 CLI against four clips and 13 questions before editing code. Saved answers, measurements, contact sheet and a prediction for the bending query in c3d7eb0.
