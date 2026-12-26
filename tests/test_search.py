@@ -58,7 +58,7 @@ class SearchTests(unittest.TestCase):
         model = Mock()
         model.embed_text.side_effect = [np.array([1., 0.]), np.array([0., 1.])]
         constraint = parse_temporal("Find a person after the bus and bicycle are gone")
-        mask, diag = query._anchor_constraint(index, model, constraint)
+        mask, diag = query._anchor_constraint(index, model, constraint, np.zeros(5))
         self.assertEqual({a["video_id"] for a in diag["anchors"]}, {"B"})
         self.assertEqual(np.flatnonzero(mask).tolist(), [4])
         self.assertFalse(diag["fallback"])
@@ -88,7 +88,7 @@ class SearchTests(unittest.TestCase):
         model = Mock()
         model.embed_text.return_value = np.array([1.])
         c = parse_temporal("Find a person after the bus leaves")
-        mask, diag = query._anchor_constraint(index, model, c)
+        mask, diag = query._anchor_constraint(index, model, c, np.zeros(4))
         self.assertEqual(diag["chosen_anchor"]["video_id"], "strong")
         self.assertTrue(diag["fallback"])
         self.assertEqual(np.flatnonzero(mask).tolist(), [0, 1])

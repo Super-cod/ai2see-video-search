@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI2See checkpoint 3 - semantic search with evidence-based rejection.
+"""AI2See checkpoint 4 - semantic search with rejection and event order.
 
 Two commands are the assessment interface:
 
@@ -92,12 +92,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--queries", required=True, help="JSON array of {id, text}")
     p_search.add_argument("--out", required=True, help="answers.json to write")
     p_search.add_argument("--videos", default=None,
-                          help="directory holding the source videos (needed only for sub-frame refinement)")
+                          help="source videos, used only to refine answers from an index built before Stage 4")
     p_search.add_argument("--top-k", type=int, default=50, help="candidate limit for --diversify")
     p_search.add_argument("--no-refine", action="store_true", help="skip the +/-0.5 s refinement pass")
     p_search.add_argument("--diversify", action=argparse.BooleanOptionalAction, default=False,
                           help="experimentally favor distinct frames across the query batch")
-    p_search.add_argument("--refine-fps", type=float, default=6.0)
+    p_search.add_argument("--refine-fps", type=float, default=6.0,
+                          help="only for an index built before Stage 4, newer ones store 3x the search rate")
     p_search.add_argument("--window", type=float, default=0.5, help="refinement half-window in seconds")
     p_search.add_argument("--device", default="auto")
     p_search.add_argument("--cache-dir", default=None)

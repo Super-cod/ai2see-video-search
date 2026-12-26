@@ -150,6 +150,35 @@ def scene_score(full, tile_scores):
     return .65*full + .35*tile_scores.max(axis=1)
 
 
+_FRONT = re.compile(
+    r"^(?P<mover>.+?) (?:cross|pass|mov|driv|walk|rid|roll|travel|go)\w* (?:by |past )?"
+    r"in front of (?P<landmark>[^,]+)", re.I)
+
+
+def passing_in_front(index, encoder, text):
+    """Evidence that a mover hides a landmark, from change over time.
+
+    In the crop that normally shows the landmark, the mover's similarity must
+    rise above its clip median while the landmark's falls below its own. The
+    smaller of the two changes counts, so neither one alone is enough.
+    Returns None for text without this relation.
+    """
+    m = _FRONT.search(text)
+    if not m or not isinstance(index.regions, dict):
+        return None
+    mover = index.regions["tiles"] @ encoder.embed_text(m.group("mover"))
+    landmark = index.regions["tiles"] @ encoder.embed_text(m.group("landmark"))
+    bonus = np.zeros(len(mover))
+    for v in np.unique(index.video_idx):
+        rows = index.video_idx == v
+        usual = np.median(landmark[rows], axis=0)
+        home = int(np.argmax(usual))
+        rise = mover[rows, home] - np.median(mover[rows, home])
+        drop = usual[home] - landmark[rows, home]
+        bonus[rows] = np.maximum(np.minimum(rise, drop), 0.)
+    return bonus
+
+
 def smooth(scores, video_idx):
     """Attenuate one-frame pose spikes with a [1,2,1] filter within each clip."""
     total = 2.0 * scores

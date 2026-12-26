@@ -71,6 +71,20 @@ class FrameTimestampTest(unittest.TestCase):
                 self.check_errors(paths, times, float(Fraction(rate)))
                 self.assertAlmostEqual(times[1] - times[0], 0.5, places=3)
 
+    def test_search_grid_is_every_third_frame_of_the_fine_grid(self):
+        # The index decodes once at 6 fps. The 2 fps pictures must not change.
+        for rate in ("30", "25", "30000/1001"):
+            with self.subTest(source_fps=rate):
+                clip = os.path.join(self.tmp, "clip.mkv")
+                make_numbered_clip(clip, rate, 6)
+                a, ta = extract_frames(clip, os.path.join(self.tmp, "a"), Sampling(fps=2.0, width=64))
+                b, tb = extract_frames(clip, os.path.join(self.tmp, "b"), Sampling(fps=6.0, width=64))
+                self.assertEqual(len(a), len(b[::3]))
+                for x, y, t, u in zip(a, b[::3], ta, tb[::3]):
+                    self.assertAlmostEqual(t, u, places=2)
+                    with open(x, "rb") as f, open(y, "rb") as g:
+                        self.assertEqual(f.read(), g.read())
+
     def test_refinement_window_labels_match_content(self):
         clip = os.path.join(self.tmp, "clip.mkv")
         make_numbered_clip(clip, "30", 6)

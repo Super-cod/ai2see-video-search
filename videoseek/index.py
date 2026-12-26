@@ -5,12 +5,15 @@ On-disk layout (all plain files, no database, no pickle):
     <index>/
       embeddings.npy   float16 [N, 512]  L2-normalised CLIP image vectors
       regions.npz      tile and person vectors, boxes, joints and torso colors
+      dense.npz        full-frame and tile vectors for the in-between frames that
+                       refine a timestamp, with their times and video rows
       frames.npz       times float32 [N] (seconds from clip start),
                        video_idx int16 [N] (row into meta["videos"])
       meta.json        model ids, sampling parameters, per-video stats, timings
 
 A second process opens the directory and answers queries without touching the
-videos again for the coarse pass (see query.py for the optional refinement pass).
+videos again. Indexes from earlier versions have no dense.npz. For those,
+query.py decodes a short window from the source video instead.
 """
 
 from __future__ import annotations
@@ -26,9 +29,25 @@ import numpy as np
 from .embed import ClipEmbedder, DEFAULT_MODEL
 from .frames import Sampling, extract_frames, probe_duration
 
-from .regions import POSE_ID, encode_regions, load_pose
+from .regions import POSE_ID, detail_views, encode_regions, load_pose
+from PIL import Image
 
-INDEX_VERSION = 2
+INDEX_VERSION = 3
+DENSE_FACTOR = 3    # in-between frames bring the 2 fps grid to 6 fps
+
+
+def encode_dense(paths, encoder):
+    """Whole-frame and tile vectors, matching what query-time refinement computed."""
+    full = encoder.embed_image_paths(paths)
+    tiles = []
+    for start in range(0, len(paths), 32):
+        views = []
+        for path in paths[start:start + 32]:
+            with Image.open(path) as img:
+                views.extend(detail_views(img.convert("RGB")))
+        tiles.append(encoder.embed_crops(views))
+    tiles = np.concatenate(tiles) if tiles else np.zeros((0, encoder.dim), np.float32)
+    return full.astype(np.float16), tiles.reshape(len(paths), 3, -1).astype(np.float16)
 
 
 def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 640,
@@ -50,9 +69,9 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
     embedder = ClipEmbedder(model_id=model_id, device=device, cache_dir=cache_dir, batch_size=batch_size)
     pose = load_pose(embedder.device)
     region_chunks = []
+    dense_chunks = {"full": [], "tiles": [], "times": [], "video_idx": []}
     load_s = time.perf_counter() - started
 
-    sampling = Sampling(fps=fps, width=width)
     all_vectors: List[np.ndarray] = []
     times: List[float] = []
     video_idx: List[int] = []
@@ -63,10 +82,13 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         video_id = os.path.splitext(name)[0]
         with tempfile.TemporaryDirectory() as scratch:
             t0 = time.perf_counter()
-            frame_paths, frame_times = extract_frames(path, scratch, sampling)
+            # One decode serves both grids. Every third frame is the search grid.
+            all_paths, all_times = extract_frames(path, scratch, Sampling(fps=fps*DENSE_FACTOR, width=width))
             t_extract = time.perf_counter() - t0
-            if not frame_paths:
+            if not all_paths:
                 raise ValueError(f"no frames sampled from {name}")
+            frame_paths, frame_times = all_paths[::DENSE_FACTOR], all_times[::DENSE_FACTOR]
+            between = [i for i in range(len(all_paths)) if i % DENSE_FACTOR]
 
             t0 = time.perf_counter()
             vectors = embedder.embed_image_paths(
@@ -77,6 +99,14 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
             t0 = time.perf_counter()
             region_chunks.append(encode_regions(frame_paths, embedder, pose))
             t_regions = time.perf_counter() - t0
+            t0 = time.perf_counter()
+            if between:
+                full, tiles = encode_dense([all_paths[i] for i in between], embedder)
+                dense_chunks["full"].append(full)
+                dense_chunks["tiles"].append(tiles)
+                dense_chunks["times"].append(np.array([all_times[i] for i in between], np.float32))
+                dense_chunks["video_idx"].append(np.full(len(between), vi, np.int16))
+            t_dense = time.perf_counter() - t0
 
         all_vectors.append(vectors)
         times.extend(frame_times)
@@ -92,9 +122,10 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
             "extract_s": round(t_extract, 2),
             "embed_s": round(t_embed, 2),
             "regions_s": round(t_regions, 2),
+            "dense_s": round(t_dense, 2),
         })
         if verbose:
-            print(f"{video_id}: {len(frame_paths)} frames, extract {t_extract:.1f}s, embed {t_embed:.1f}s, regions {t_regions:.1f}s", flush=True)
+            print(f"{video_id}: {len(frame_paths)} frames, extract {t_extract:.1f}s, embed {t_embed:.1f}s, regions {t_regions:.1f}s, dense {t_dense:.1f}s", flush=True)
 
     matrix = np.concatenate(all_vectors, axis=0)
     np.save(os.path.join(out_dir, "embeddings.npy"), matrix.astype(np.float16))
@@ -107,6 +138,12 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
     regions = {key: np.concatenate([chunk[key] for chunk in region_chunks])
                for key in region_chunks[0]}
     np.savez_compressed(os.path.join(out_dir, "regions.npz"), **regions)
+    dense_file = os.path.join(out_dir, "dense.npz")
+    dense = {key: np.concatenate(chunk) for key, chunk in dense_chunks.items() if chunk}
+    if dense:
+        np.savez_compressed(dense_file, **dense)
+    elif os.path.exists(dense_file):
+        os.remove(dense_file)
     total_s = time.perf_counter() - started
     meta = {
         "index_version": INDEX_VERSION,
@@ -124,11 +161,13 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         "sampling": {
             "strategy": "uniform, one ffmpeg pass, timestamps from showinfo pts_time",
             "fps": fps,
+            "refine_fps": fps * DENSE_FACTOR,
             "frame_width_px": width,
         },
         "counts": {
             "videos": len(video_files),
             "frames": int(matrix.shape[0]),
+            "refine_frames": len(dense["times"]) if dense else 0,
             "index_bytes": 0,
             "person_views": int((regions["boxes"][:, :, 2] > 0).sum()),
             "tile_views": len(times)*3,
@@ -139,9 +178,9 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         },
         "videos": videos_meta,
     }
-    # Count all four files, including the digits of the size field itself.
-    array_bytes = sum(os.path.getsize(os.path.join(out_dir, f))
-                      for f in ("embeddings.npy", "frames.npz", "regions.npz"))
+    # Count every file, including the digits of the size field itself.
+    names = ["embeddings.npy", "frames.npz", "regions.npz"] + (["dense.npz"] if dense else [])
+    array_bytes = sum(os.path.getsize(os.path.join(out_dir, f)) for f in names)
     while True:
         data = json.dumps(meta, indent=2).encode("utf-8")
         size = array_bytes + len(data)
@@ -176,6 +215,14 @@ class IndexReader:
                 arr /= np.maximum(np.linalg.norm(arr, axis=-1, keepdims=True), 1e-12)
             if any(len(v) != len(self.times) for v in self.regions.values()):
                 raise RuntimeError("region count differs from timestamp count")
+        self.dense = None
+        dense_file = os.path.join(index_dir, "dense.npz")
+        if self.meta["index_version"] >= 3 and os.path.exists(dense_file):
+            with np.load(dense_file) as bundle:
+                self.dense = {k: bundle[k] for k in bundle.files}
+            for name in ("full", "tiles"):
+                arr = self.dense[name].astype(np.float32)
+                self.dense[name] = arr / np.maximum(np.linalg.norm(arr, axis=-1, keepdims=True), 1e-12)
         self.video_ids = [v["video_id"] for v in self.meta["videos"]]
         if self.embeddings.shape[0] != self.times.shape[0]:
             raise RuntimeError("index is inconsistent: embeddings and timestamps differ in length")
