@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI2See checkpoint 1 - semantic search over a video archive.
+"""AI2See checkpoint 2 - semantic search over a video archive.
 
 Two commands are the assessment interface:
 

@@ -4,6 +4,7 @@ On-disk layout (all plain files, no database, no pickle):
 
     <index>/
       embeddings.npy   float16 [N, 512]  L2-normalised CLIP image vectors
+      regions.npz      tile and person vectors, boxes, joints and torso colors
       frames.npz       times float32 [N] (seconds from clip start),
                        video_idx int16 [N] (row into meta["videos"])
       meta.json        model ids, sampling parameters, per-video stats, timings
@@ -25,7 +26,9 @@ import numpy as np
 from .embed import ClipEmbedder, DEFAULT_MODEL
 from .frames import Sampling, extract_frames, probe_duration
 
-INDEX_VERSION = 1
+from .regions import POSE_ID, encode_regions, load_pose
+
+INDEX_VERSION = 2
 
 
 def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 640,
@@ -45,6 +48,8 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
 
     started = time.perf_counter()
     embedder = ClipEmbedder(model_id=model_id, device=device, cache_dir=cache_dir, batch_size=batch_size)
+    pose = load_pose(embedder.device)
+    region_chunks = []
     load_s = time.perf_counter() - started
 
     sampling = Sampling(fps=fps, width=width)
@@ -69,6 +74,9 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
                 progress=(lambda done, total: print(f"  {video_id}: {done}/{total} frames", flush=True)) if verbose else None,
             )
             t_embed = time.perf_counter() - t0
+            t0 = time.perf_counter()
+            region_chunks.append(encode_regions(frame_paths, embedder, pose))
+            t_regions = time.perf_counter() - t0
 
         all_vectors.append(vectors)
         times.extend(frame_times)
@@ -83,9 +91,10 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
             "frame_width_px": width,
             "extract_s": round(t_extract, 2),
             "embed_s": round(t_embed, 2),
+            "regions_s": round(t_regions, 2),
         })
         if verbose:
-            print(f"{video_id}: {len(frame_paths)} frames, extract {t_extract:.1f}s, embed {t_embed:.1f}s", flush=True)
+            print(f"{video_id}: {len(frame_paths)} frames, extract {t_extract:.1f}s, embed {t_embed:.1f}s, regions {t_regions:.1f}s", flush=True)
 
     matrix = np.concatenate(all_vectors, axis=0)
     np.save(os.path.join(out_dir, "embeddings.npy"), matrix.astype(np.float16))
@@ -95,6 +104,9 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         video_idx=np.asarray(video_idx, dtype=np.int16),
     )
 
+    regions = {key: np.concatenate([chunk[key] for chunk in region_chunks])
+               for key in region_chunks[0]}
+    np.savez_compressed(os.path.join(out_dir, "regions.npz"), **regions)
     total_s = time.perf_counter() - started
     meta = {
         "index_version": INDEX_VERSION,
@@ -102,6 +114,7 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         "model": {
             "image_text_model": model_id,
             "revision": embedder.revision,
+            "pose": POSE_ID,
             "embedding_dim": int(matrix.shape[1]),
             "weights_source": f"huggingface:{model_id}",
             "device": embedder.device,
@@ -117,6 +130,8 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
             "videos": len(video_files),
             "frames": int(matrix.shape[0]),
             "index_bytes": 0,
+            "person_views": int((regions["boxes"][:, :, 2] > 0).sum()),
+            "tile_views": len(times)*3,
         },
         "timings": {
             "model_load_s": round(load_s, 2),
@@ -124,9 +139,9 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         },
         "videos": videos_meta,
     }
-    # Count all three files, including the digits of the size field itself.
+    # Count all four files, including the digits of the size field itself.
     array_bytes = sum(os.path.getsize(os.path.join(out_dir, f))
-                      for f in ("embeddings.npy", "frames.npz"))
+                      for f in ("embeddings.npy", "frames.npz", "regions.npz"))
     while True:
         data = json.dumps(meta, indent=2).encode("utf-8")
         size = array_bytes + len(data)
@@ -152,6 +167,15 @@ class IndexReader:
         with np.load(os.path.join(index_dir, "frames.npz")) as frames:
             self.times = frames["times"]
             self.video_idx = frames["video_idx"]
+        self.regions = None
+        if self.meta["index_version"] >= 2:
+            with np.load(os.path.join(index_dir, "regions.npz")) as bundle:
+                self.regions = {k: bundle[k].astype(np.float32) for k in bundle.files}
+            for name in ("tiles", "people"):
+                arr = self.regions[name]
+                arr /= np.maximum(np.linalg.norm(arr, axis=-1, keepdims=True), 1e-12)
+            if any(len(v) != len(self.times) for v in self.regions.values()):
+                raise RuntimeError("region count differs from timestamp count")
         self.video_ids = [v["video_id"] for v in self.meta["videos"]]
         if self.embeddings.shape[0] != self.times.shape[0]:
             raise RuntimeError("index is inconsistent: embeddings and timestamps differ in length")

@@ -20,15 +20,21 @@ class IndexTests(unittest.TestCase):
             out = root / "db"
             with patch("videoseek.index.ClipEmbedder") as model, \
                     patch("videoseek.index.extract_frames", return_value=(["a.jpg", "b.jpg"], [0., .5])), \
-                    patch("videoseek.index.probe_duration", return_value=1.):
+                    patch("videoseek.index.probe_duration", return_value=1.), \
+                    patch("videoseek.index.load_pose"), \
+                    patch("videoseek.index.encode_regions") as regions:
+                regions.return_value = {"boxes": np.zeros((2, 1, 4)), "tiles": np.zeros((2, 3, 2)),
+                                        "people": np.ones((2, 1, 2))}
                 encoder = model.return_value
                 encoder.device, encoder.image_size, encoder.revision = "cpu", 224, "test"
                 encoder.embed_image_paths.return_value = np.array([[.6, .8], [0., 1.]])
                 meta = build_index(source, out, verbose=False)
-            self.assertEqual({f.name for f in out.iterdir()}, {"embeddings.npy", "frames.npz", "meta.json"})
+            self.assertEqual({f.name for f in out.iterdir()}, {"embeddings.npy", "frames.npz", "meta.json", "regions.npz"})
             self.assertEqual(meta["counts"]["index_bytes"], sum(f.stat().st_size for f in out.iterdir()))
             clip.unlink()
             database = IndexReader(out)
+            self.assertEqual(database.regions["tiles"].shape, (2, 3, 2))
+            np.testing.assert_allclose(np.linalg.norm(database.regions["people"], axis=-1), 1., atol=1e-6)
             self.assertEqual(database.video_ids, ["camera.left"])
             self.assertIsNone(database.video_path("camera.left"))
             np.testing.assert_allclose(np.linalg.norm(database.embeddings, axis=1), 1., atol=1e-6)

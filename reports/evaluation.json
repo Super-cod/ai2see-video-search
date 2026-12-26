@@ -1,7 +1,7 @@
 {
-  "queries": 5,
-  "correct_clip": 5,
-  "window_hits": 5,
+  "queries": 13,
+  "correct_clip": 13,
+  "window_hits": 13,
   "details": [
     {
       "id": "Q01",
@@ -25,6 +25,46 @@
     },
     {
       "id": "Q05",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q06",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q07",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q08",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q09",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q10",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q11",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q12",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q13",
       "clip_correct": true,
       "in_window": true
     }
