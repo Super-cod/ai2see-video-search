@@ -4,6 +4,8 @@ Search four video clips with a natural-language question. The system returns a c
 
 **The frozen baseline produced 15 correct answers out of 20. Stage 3 produced 18.** It removed all four false matches for absent requests and lost one valid result, the gym drink dispensers. Both versions chose the wrong clip for the snack-table exchange.
 
+**Rejection generalizes poorly.** Two of the four absent requests were used for calibration. A separate reviewer reported only 3 correct rejections among 16 additional absent requests. I reproduced false matches for a dog, a motorcycle and a volleyball net using reconstructed prompts. Even the cyclist decision changed when I removed another clip. [Review results and reproduction steps](notes/stage3-findings.md#additional-rejection-checks) · [Six failure frames](reports/stage3/review-frames.jpg)
+
 | Local evaluation | Queries | Baseline correct | Stage 3 correct | False matches removed | Valid hits lost |
 |---|---:|---:|---:|---:|---:|
 | Calibration | 8 | 6 | 8 | 2 | 0 |

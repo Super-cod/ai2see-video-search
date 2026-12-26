@@ -64,6 +64,47 @@ The calibration set went from 6/8 to 8/8. On the separate 12, valid hits went fr
 - **Sensitivity.** Q20 cleared the color rejection margin by only 0.00086. Raising the limit to 0.015 would leave that false match in place. Dropping the color check entirely would also miss Q16. Q18 has independent subject disagreement. These are retrospective observations. No threshold was changed.
 - **Wording.** After the main run I wrote [one variant per new question](../eval/stage3_reworded.json) and used the same labels. [Four of seven passed](../reports/stage3/reworded-answers.json). Q15 and Q17 remained hits, Q16 and Q18 remained rejected, Q14 and Q20 became false matches, and Q19 still missed the exchange. These correlated examples are a stress test excluded from the main counts. Replay with the same search command using the variant file and a separate output.
 
+## Additional rejection checks
+
+**The four supplied negatives overstate how reliably the system detects absence.** Two were used to choose the rule. The other two were from the same familiar recordings. I kept the retrieval code and thresholds from `8a53844` fixed for the following checks.
+
+### External review
+
+A reviewer wrote 32 new queries and judged presence from contact sheets. They reported the following counts. I did not have their full query list or predictions, so I could not rerun the aggregate experiment. Contact sheets can also miss brief events. These figures are excluded from the 20-query evaluation.
+
+| Reviewer measure | Count |
+|---|---:|
+| Absent requests correctly rejected | 3/16 |
+| Absent action requests correctly rejected, a subset of the row above | 1/7 |
+| Genuine requests returned in the right clip | 12/16 |
+| Genuine requests incorrectly rejected | 3/16 |
+
+The right-clip count does not check the timestamp. The reviewer also tried OWL-ViT and reported misses on the hydrant and drink dispensers. I did not independently evaluate that model or add it to the pipeline.
+
+### Local reproduction
+
+I reconstructed the five examples named in the review and added one standing-person variant. These are selected failure cases, so they cannot estimate a rejection rate. The [probe](../eval/rejection_review.py) runs the same ranking and decision functions on the 2 fps index. Refinement happens only after acceptance and cannot change the decision. [Exact prompts and measurements](../reports/stage3/review-check.json) · [Candidate frames](../reports/stage3/review-frames.jpg)
+
+- **Background agreement.** The system accepted a dog in the waiting room, a motorcycle in the lot and a volleyball net in the gym. The parking-lot frame contains a cyclist. For all three, the isolated subject's strongest score was at most 0.00456 above its local score. Agreement between two weakly grounded interpretations does not establish presence.
+- **Actions.** The standing-person variant scored 0.31901 and passed despite the missing dog. In a pose mode the foreground phrase is empty, so neither the subject check nor the color comparison runs. For an unordered action, only the 0.230 visual floor remains.
+- **Color.** The blue SUV and red bleachers are visible. The color comparison favored orange and white respectively, with gaps of 0.02558 and 0.02596. Both exceeded 0.012 and caused false rejections. CLIP scores the scene and large crops without binding a color to a specific object.
+
+For Q14, I removed rows from the index without re-encoding the remaining frames. The winner stayed at V3, 45.50 s, and its local cyclist support stayed at 0.24693.
+
+| Clips searched | Best cyclist score minus local support | Decision |
+|---|---:|---|
+| V1, V2, V3, V4 | 0.02069 | NOT_FOUND |
+| V1, V3, V4 | 0.00533 | FOUND |
+| V3 alone | 0.00000 | FOUND |
+
+Only the first gap exceeds 0.015. The real cyclist in V2 supplies the comparison that causes the rejection. Removing the parking lot changes the comparison while leaving the gym unchanged. This limits portability across collections.
+
+Reproduce all nine checks with `python -m eval.rejection_review --index ../video-index --out review-check.json` from the repository root with the four-clip Stage 2 index.
+
+### Next experiment
+
+Test a vision-language model on the chosen frame with a yes/no question about the requested object, attribute and location together. Compare its decisions with the current rule on a fresh labeled set, including actions and the same scene with and without distractor clips. Track missed positives, false matches and added latency. This experiment remains untested. A verifier cannot recover the correct time if retrieval only supplies the wrong frame.
+
 ## Runtime
 
 On the same index the baseline batch took 12.0955 s after model loading and Stage 3 took 13.9541 s. Both include first inference. The new pass encodes extra phrases and color variants, while rejected scenes skip refinement. One run per version cannot establish a stable latency difference. [Baseline timings](../reports/stage3/baseline/run_stats.json) · [Stage 3 timings and rejection reasons](../reports/stage3/run_stats.json)
