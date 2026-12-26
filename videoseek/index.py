@@ -1,0 +1,154 @@
+"""Build and persist the frame index.
+
+On-disk layout (all plain files, no database, no pickle):
+
+    <index>/
+      embeddings.npy   float16 [N, 512]  L2-normalised CLIP image vectors
+      frames.npz       times float32 [N] (seconds from clip start),
+                       video_idx int16 [N] (row into meta["videos"])
+      meta.json        model ids, sampling parameters, per-video stats, timings
+
+A second process opens the directory and answers queries without touching the
+videos again for the coarse pass (see query.py for the optional refinement pass).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Dict, List
+
+import numpy as np
+
+from .embed import ClipEmbedder, DEFAULT_MODEL
+from .frames import Sampling, extract_frames, probe_duration
+
+INDEX_VERSION = 1
+
+
+def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 640,
+                model_id: str | None = None, device: str | None = None,
+                cache_dir: str | None = None, batch_size: int = 8,
+                verbose: bool = True) -> Dict:
+    model_id = model_id or DEFAULT_MODEL
+    video_files = sorted(
+        f for f in os.listdir(videos_dir) if f.lower().endswith((".mp4", ".mov", ".mkv", ".avi", ".webm"))
+    )
+    if not video_files:
+        raise SystemExit(f"no video files found in {videos_dir}")
+
+    os.makedirs(out_dir, exist_ok=True)
+    work_dir = os.path.join(out_dir, "_frames")
+    os.makedirs(work_dir, exist_ok=True)
+
+    started = time.time()
+    embedder = ClipEmbedder(model_id=model_id, device=device, cache_dir=cache_dir, batch_size=batch_size)
+    load_s = time.time() - started
+
+    sampling = Sampling(fps=fps, width=width)
+    all_vectors: List[np.ndarray] = []
+    times: List[float] = []
+    video_idx: List[int] = []
+    videos_meta = []
+
+    for vi, name in enumerate(video_files):
+        path = os.path.abspath(os.path.join(videos_dir, name))
+        video_id = os.path.splitext(name)[0]
+        t0 = time.time()
+        frame_paths, frame_times = extract_frames(path, os.path.join(work_dir, video_id), sampling)
+        t_extract = time.time() - t0
+
+        t0 = time.time()
+        vectors = embedder.embed_image_paths(
+            frame_paths,
+            progress=(lambda done, total: print(f"  {video_id}: {done}/{total} frames", flush=True)) if verbose else None,
+        )
+        t_embed = time.time() - t0
+
+        all_vectors.append(vectors)
+        times.extend(frame_times)
+        video_idx.extend([vi] * len(frame_times))
+        videos_meta.append({
+            "video_id": video_id,
+            "filename": name,
+            "path_at_index_time": path,
+            "duration_s": round(probe_duration(path), 3),
+            "frames": len(frame_paths),
+            "sampling_fps": fps,
+            "frame_width_px": width,
+            "extract_s": round(t_extract, 2),
+            "embed_s": round(t_embed, 2),
+        })
+        if verbose:
+            print(f"{video_id}: {len(frame_paths)} frames, extract {t_extract:.1f}s, embed {t_embed:.1f}s", flush=True)
+
+    matrix = np.concatenate(all_vectors, axis=0)
+    np.save(os.path.join(out_dir, "embeddings.npy"), matrix.astype(np.float16))
+    np.savez_compressed(
+        os.path.join(out_dir, "frames.npz"),
+        times=np.asarray(times, dtype=np.float32),
+        video_idx=np.asarray(video_idx, dtype=np.int16),
+    )
+
+    total_s = time.time() - started
+    meta = {
+        "index_version": INDEX_VERSION,
+        "created_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "model": {
+            "image_text_model": model_id,
+            "embedding_dim": int(matrix.shape[1]),
+            "weights_source": f"huggingface:{model_id}",
+            "device": embedder.device,
+            "input_size_px": embedder.image_size,
+            "frame_preprocessing": "full frame squashed to square (no centre crop)",
+        },
+        "sampling": {
+            "strategy": "uniform, one ffmpeg pass, timestamps from showinfo pts_time",
+            "fps": fps,
+            "frame_width_px": width,
+        },
+        "counts": {
+            "videos": len(video_files),
+            "frames": int(matrix.shape[0]),
+            "index_bytes": int(matrix.astype(np.float16).nbytes),
+        },
+        "timings": {
+            "model_load_s": round(load_s, 2),
+            "total_index_s": round(total_s, 2),
+        },
+        "videos": videos_meta,
+    }
+    with open(os.path.join(out_dir, "meta.json"), "w") as fh:
+        json.dump(meta, fh, indent=2)
+    return meta
+
+
+class IndexReader:
+    """Read-only view of a saved index."""
+
+    def __init__(self, index_dir: str):
+        self.dir = index_dir
+        with open(os.path.join(index_dir, "meta.json")) as fh:
+            self.meta = json.load(fh)
+        self.embeddings = np.load(os.path.join(index_dir, "embeddings.npy")).astype(np.float32)
+        frames = np.load(os.path.join(index_dir, "frames.npz"))
+        self.times = frames["times"]
+        self.video_idx = frames["video_idx"]
+        self.video_ids = [v["video_id"] for v in self.meta["videos"]]
+        if self.embeddings.shape[0] != self.times.shape[0]:
+            raise RuntimeError("index is inconsistent: embeddings and timestamps differ in length")
+
+    def video_path(self, video_id: str, videos_dir: str | None = None) -> str | None:
+        for v in self.meta["videos"]:
+            if v["video_id"] == video_id:
+                if videos_dir:
+                    candidate = os.path.join(videos_dir, v["filename"])
+                    if os.path.exists(candidate):
+                        return os.path.abspath(candidate)
+                if os.path.exists(v["path_at_index_time"]):
+                    return v["path_at_index_time"]
+        return None
+
+    def __len__(self) -> int:
+        return int(self.embeddings.shape[0])

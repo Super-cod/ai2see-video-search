@@ -1,0 +1,26 @@
+{
+  "model_load_s": 2.41,
+  "queries": 5,
+  "coarse_query_ms": [
+    49.5,
+    45.1,
+    42.0,
+    46.0,
+    108.0
+  ],
+  "refine_query_ms": [
+    755.9,
+    1295.2,
+    589.4,
+    1069.9,
+    819.9
+  ],
+  "warm_total_s": 4.82,
+  "frames_indexed": 240,
+  "diversity_moves": [
+    {
+      "id": "Q01",
+      "note": "moved 41.50s -> 2.50s: the top frame was already the answer to another query (score 0.327 -> 0.325)"
+    }
+  ]
+}

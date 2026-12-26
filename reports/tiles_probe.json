@@ -1,0 +1,77 @@
+{
+  "query": "someone riding a bicycle between parked cars",
+  "video": "/tmp/ai2see-data/videos/V2.mp4",
+  "grid": 2,
+  "rows": [
+    {
+      "time_s": 26.0,
+      "full_frame": 0.2315,
+      "tiled_max": 0.285
+    },
+    {
+      "time_s": 27.0,
+      "full_frame": 0.2245,
+      "tiled_max": 0.2921
+    },
+    {
+      "time_s": 28.0,
+      "full_frame": 0.2411,
+      "tiled_max": 0.2866
+    },
+    {
+      "time_s": 29.0,
+      "full_frame": 0.2356,
+      "tiled_max": 0.2974
+    },
+    {
+      "time_s": 30.0,
+      "full_frame": 0.2461,
+      "tiled_max": 0.3487
+    },
+    {
+      "time_s": 31.0,
+      "full_frame": 0.2618,
+      "tiled_max": 0.3568
+    },
+    {
+      "time_s": 32.0,
+      "full_frame": 0.2636,
+      "tiled_max": 0.3563
+    },
+    {
+      "time_s": 33.0,
+      "full_frame": 0.2598,
+      "tiled_max": 0.3566
+    },
+    {
+      "time_s": 34.0,
+      "full_frame": 0.2602,
+      "tiled_max": 0.3474
+    },
+    {
+      "time_s": 35.0,
+      "full_frame": 0.283,
+      "tiled_max": 0.3431
+    },
+    {
+      "time_s": 36.0,
+      "full_frame": 0.2381,
+      "tiled_max": 0.2993
+    },
+    {
+      "time_s": 37.0,
+      "full_frame": 0.2448,
+      "tiled_max": 0.3165
+    },
+    {
+      "time_s": 38.0,
+      "full_frame": 0.2294,
+      "tiled_max": 0.2974
+    },
+    {
+      "time_s": 39.0,
+      "full_frame": 0.2286,
+      "tiled_max": 0.2966
+    }
+  ]
+}
