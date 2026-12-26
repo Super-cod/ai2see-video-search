@@ -1,0 +1,5 @@
+# Pinned to what the submission was built and measured with (see README "Environment").
+torch==2.14.1
+transformers==5.20.2
+pillow>=10.0
+numpy>=1.26

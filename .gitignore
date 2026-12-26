@@ -1,0 +1,15 @@
+# Assessment footage and derived artefacts stay local (see START_HERE.md).
+videos/
+*.mp4
+*.zip
+index/
+frames/
+reports/frames/
+__pycache__/
+*.pyc
+.venv/
+hf-cache/
+# Secrets and local environment
+.env
+*.key
+reports/frames/
