@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26 - Stage 4
+
+- Saved the frozen Stage 3 answers for all 24 queries before changing the search code.
+- Parse leading order clauses. Measure where an event starts and ends, and choose the clip on evidence for both events.
+- Added an occlusion cue for "passing in front of". Generic clothing words no longer trigger the subject check.
+- Index version 3 stores vectors for in-between frames in dense.npz, so refinement no longer decodes video. Older indexes still work.
+- Added a synchronized latency script, a 24-query scorer, ten order questions and 13 tests.
+
 ## 2026-12-26 - Stage 3
 
 - Saved the frozen 20-query baseline and defined a separate evaluation split.
