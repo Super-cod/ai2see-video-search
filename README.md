@@ -34,9 +34,14 @@ search:  query text --normalise + temporal parse--> CLIP text tower
 ```
 
 **Sampling.** Uniform 2 frames per second, one ffmpeg pass per clip, frames scaled
-to 640 px wide. Timestamps come from ffmpeg's `showinfo` filter, i.e. the actual
-presentation time of each written frame, not from the frame counter, so the
-seconds we report are measured against the MP4's own timeline. 2 fps gives a
+to 640 px wide. Timestamps come from ffmpeg's `showinfo` filter on the
+MP4's own timeline. After the `fps` filter, showinfo reports the output slot
+time (0, 0.5, 1.0 s ...), so which source frame fills each slot matters: the
+default `round=near` keeps the last frame before the next slot, which put the
+picture up to 0.233 s after its label on 30 fps footage. Sampling now uses
+`fps=2:round=up`, which keeps the frame at or just before each slot, so a label is
+right to within one source frame (0-33 ms at 30 fps). `tests/test_frames.py`
+checks this on clips whose frame numbers are written into the pixels. 2 fps gives a
 worst-case 0.25 s quantisation error before refinement, which is finer than the
 evidence a reviewer needs, and costs 120 frames per minute of video. 1 fps halves
 that cost but can straddle a short action; 5 fps was not worth 2.5x the indexing
@@ -67,7 +72,10 @@ recorded at index time but only the optional refinement pass reads them, and
 1. *Normalise*: drop the instruction verb ("find the ...", "show a ...") so the
    text reads like a description of a frame. CLIP was trained on captions.
 2. *Temporal parse* (`videoseek/temporal.py`): "after X" / "before X" ordering is
-   extracted with a small rule set. Each anchor ("the bus", "a bicycle") is
+   extracted with a small rule set. "after" always counts as order; "once" and
+   "before" count only when the anchor is an event ("once the bus leaves",
+   "before the cyclist arrives"), and "following" never does, because "a dog
+   following a man" describes an interaction, not an order. Each anchor ("the bus", "a bicycle") is
    retrieved first; the subject is then searched only in frames on the correct
    side of the latest anchor, plus a 2 s margin when the anchor phrase says the
    object is gone. Without this step, Q05 is answered by a waiting-room frame in
@@ -102,6 +110,9 @@ python main.py index  --videos videos --out index
 
 # answer a queries file against that index
 python main.py search --index index --queries queries.json --out answers.json --videos videos
+
+# regression tests (no model download needed; the timestamp test needs ffmpeg)
+python -m unittest discover -s tests
 
 # optional: render the contact sheet
 python main.py report --index index --answers answers.json --out reports/contact_sheet.jpg \
