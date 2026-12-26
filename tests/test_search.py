@@ -38,8 +38,8 @@ class SearchTests(unittest.TestCase):
     def test_after_margin_survives_refinement(self):
         self.assertEqual(self.run_search("Find a person after the bus leaves", [1., 3.], [2.7, 3.1])[0], 3.1)
 
-    def test_before_margin_survives_refinement(self):
-        self.assertEqual(self.run_search("Find a person before the bus arrives", [5., 3.], [3.3])[0], 3.)
+    def test_before_boundary_survives_refinement(self):
+        self.assertEqual(self.run_search("Find a person before the bus arrives", [3.2, 3.], [3.2, 3.3])[0], 3.)
 
     def test_place_name(self):
         self.assertIsNone(parse_temporal("Find someone standing before a bus stop"))
@@ -78,3 +78,32 @@ class SearchTests(unittest.TestCase):
             inp.write_text(json.dumps([{"id": "x", "text": "a bench"}, {"id": "y", "text": "a seat"}]))
             result = query.search(tmp, inp, Path(tmp) / "out.json", refine=False, verbose=False)
             self.assertEqual([a["time_s"] for a in result["answers"]], [1., 1.])
+
+    def test_weak_clip_with_room_after_anchor_cannot_displace_strong_clip(self):
+        index = Mock()
+        index.video_ids = ["strong", "weak"]
+        index.video_idx = np.array([0, 0, 1, 1])
+        index.times = np.array([0., 5., 0., 5.])
+        index.embeddings = np.array([[0.], [1.], [.1], [0.]])
+        model = Mock()
+        model.embed_text.return_value = np.array([1.])
+        c = parse_temporal("Find a person after the bus leaves")
+        mask, diag = query._anchor_constraint(index, model, c)
+        self.assertEqual(diag["chosen_anchor"]["video_id"], "strong")
+        self.assertTrue(diag["fallback"])
+        self.assertEqual(np.flatnonzero(mask).tolist(), [0, 1])
+
+    def test_close_event_is_valid_for_plain_after(self):
+        t, _ = self.run_search("Find someone after the bus arrives", [3., 3.5], [3., 3.25])
+        self.assertEqual(t, 3.25)
+
+    def test_pursuit_and_location_are_not_order_queries(self):
+        for text in ("Find a dog running after a ball", "Find a car after the bus stop"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_temporal(text))
+
+    def test_explicit_event_after_motion_is_still_temporal(self):
+        c = parse_temporal("Find a dog running after the bus leaves")
+        self.assertEqual(c.anchors, ["the bus"])
+        self.assertEqual(c.margin_s, 2.)
+        self.assertEqual(parse_temporal("Find a car before a bus arrives").margin_s, 0.)

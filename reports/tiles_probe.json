@@ -1,77 +1,414 @@
 {
-  "query": "someone riding a bicycle between parked cars",
-  "video": "V2.mp4",
-  "grid": 2,
-  "rows": [
-    {
-      "time_s": 26.0,
-      "full_frame": 0.2303,
-      "tiled_max": 0.2891
+  "frames": 240,
+  "sampling": {
+    "strategy": "uniform, one ffmpeg pass, timestamps from showinfo pts_time",
+    "fps": 2.0,
+    "frame_width_px": 640
+  },
+  "grid": [
+    2,
+    2
+  ],
+  "tile_extension_fraction": 0.1,
+  "queries": {
+    "Q01": {
+      "positive_frames": 120,
+      "whole": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 3.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 3.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 5.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 7.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 5.5,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_max": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 36.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 17.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 40.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 18.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 25.5,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_mean": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 37.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 38.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 18.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 26.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 26.5,
+            "in_window": true
+          }
+        ]
+      }
     },
-    {
-      "time_s": 27.0,
-      "full_frame": 0.2231,
-      "tiled_max": 0.2845
+    "Q02": {
+      "positive_frames": 12,
+      "whole": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 0.9736,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 17.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 19.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 18.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 20.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 19.0,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_max": {
+        "hit_at_1": true,
+        "precision_at_5": 0.6,
+        "average_precision": 0.675,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 15.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 16.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 17.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 21.5,
+            "in_window": false
+          },
+          {
+            "video_id": "V2",
+            "time_s": 14.5,
+            "in_window": false
+          }
+        ]
+      },
+      "crop_mean": {
+        "hit_at_1": true,
+        "precision_at_5": 0.8,
+        "average_precision": 0.8758,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 18.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 17.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 18.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 21.5,
+            "in_window": false
+          },
+          {
+            "video_id": "V2",
+            "time_s": 19.5,
+            "in_window": true
+          }
+        ]
+      }
     },
-    {
-      "time_s": 28.0,
-      "full_frame": 0.2314,
-      "tiled_max": 0.2843
+    "Q03": {
+      "positive_frames": 10,
+      "whole": {
+        "hit_at_1": true,
+        "precision_at_5": 0.8,
+        "average_precision": 0.7544,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 35.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 35.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 38.0,
+            "in_window": false
+          },
+          {
+            "video_id": "V2",
+            "time_s": 34.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 31.5,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_max": {
+        "hit_at_1": true,
+        "precision_at_5": 0.8,
+        "average_precision": 0.848,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 34.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 30.5,
+            "in_window": false
+          },
+          {
+            "video_id": "V2",
+            "time_s": 31.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 32.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 32.0,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_mean": {
+        "hit_at_1": true,
+        "precision_at_5": 0.8,
+        "average_precision": 0.8238,
+        "top_5": [
+          {
+            "video_id": "V2",
+            "time_s": 34.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 34.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 35.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 35.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V2",
+            "time_s": 37.5,
+            "in_window": false
+          }
+        ]
+      }
     },
-    {
-      "time_s": 29.0,
-      "full_frame": 0.2364,
-      "tiled_max": 0.307
-    },
-    {
-      "time_s": 30.0,
-      "full_frame": 0.2387,
-      "tiled_max": 0.302
-    },
-    {
-      "time_s": 31.0,
-      "full_frame": 0.2651,
-      "tiled_max": 0.3515
-    },
-    {
-      "time_s": 32.0,
-      "full_frame": 0.2499,
-      "tiled_max": 0.3512
-    },
-    {
-      "time_s": 33.0,
-      "full_frame": 0.2465,
-      "tiled_max": 0.348
-    },
-    {
-      "time_s": 34.0,
-      "full_frame": 0.2616,
-      "tiled_max": 0.3662
-    },
-    {
-      "time_s": 35.0,
-      "full_frame": 0.2734,
-      "tiled_max": 0.3285
-    },
-    {
-      "time_s": 36.0,
-      "full_frame": 0.2395,
-      "tiled_max": 0.2987
-    },
-    {
-      "time_s": 37.0,
-      "full_frame": 0.2347,
-      "tiled_max": 0.3021
-    },
-    {
-      "time_s": 38.0,
-      "full_frame": 0.2683,
-      "tiled_max": 0.3163
-    },
-    {
-      "time_s": 39.0,
-      "full_frame": 0.2246,
-      "tiled_max": 0.2931
+    "Q04": {
+      "positive_frames": 120,
+      "whole": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 53.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 41.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 53.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 34.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 32.0,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_max": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 1.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 37.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 0.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 17.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 11.5,
+            "in_window": true
+          }
+        ]
+      },
+      "crop_mean": {
+        "hit_at_1": true,
+        "precision_at_5": 1.0,
+        "average_precision": 1.0,
+        "top_5": [
+          {
+            "video_id": "V1",
+            "time_s": 40.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 15.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 13.5,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 32.0,
+            "in_window": true
+          },
+          {
+            "video_id": "V1",
+            "time_s": 37.5,
+            "in_window": true
+          }
+        ]
+      }
     }
+  },
+  "excluded_temporal": [
+    "Q05"
   ]
 }

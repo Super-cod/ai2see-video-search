@@ -34,13 +34,9 @@ _ORDER_PATTERNS = (
     ("before", re.compile(r"^(?P<subject>.+?)\s+(?P<word>before)\s+(?P<anchor>.+)$", re.I)),
 )
 
-# "after" is read as time order whatever follows it ("after the bus").  "once" and
-# "before" are also ordinary words ("once more", "standing before a window"), so
-# they only count as time order when the anchor describes an event, i.e. ends with
-# one of these verbs or state phrases ("once the bus leaves", "before the bus
-# arrives").  "following" is never read as time order: in a description of a
-# moment it almost always means one thing following another ("a dog following a
-# man"), which is an interaction, not an ordering constraint.
+# Bare "after" can describe pursuit or a location. Explicit event clauses
+# take precedence over the pursuit heuristic.
+_PURSUIT = re.compile(r"\b(?:run|runs|running|ran|chase|chasing|go|goes|going|went|dash|dashing|racing|looking|looks)$", re.I)
 _EVENT_SUFFIXES = (
     "arrives", "arrive", "has arrived", "have arrived", "appears", "appear",
     "has appeared", "have appeared", "enters", "enter", "comes in", "come in",
@@ -66,7 +62,7 @@ class TemporalConstraint:
     kind: str                      # "after" | "before"
     subject: str
     anchors: List[str]
-    margin_s: float = ANCHOR_MARGIN_S
+    margin_s: float = 0.0
     notes: List[str] = field(default_factory=list)
 
 
@@ -86,26 +82,20 @@ def parse_temporal(text: str) -> Optional[TemporalConstraint]:
         anchor_text = m.group("anchor").strip(" .")
         notes = []
         lowered = anchor_text.lower()
-        # "stop" is also a noun in a location such as "a bus stop".
-        if m.group("word").lower() in _EVENT_WORDS and lowered.endswith("bus stop"):
+        if re.search(r"\bbus stop$", lowered):
             continue
-        if m.group("word").lower() in _EVENT_WORDS and not any(
-            lowered.endswith(" " + suf) for suf in _STATE_SUFFIXES + _EVENT_SUFFIXES
-        ):
+        suffix = next((s for s in _STATE_SUFFIXES + _EVENT_SUFFIXES
+                       if lowered.endswith(" " + s)), None)
+        if suffix is None and (m.group("word").lower() in _EVENT_WORDS or _PURSUIT.search(subject)):
             continue
-        for suffix in _STATE_SUFFIXES:
-            if lowered.endswith(" " + suffix):
-                anchor_text = anchor_text[: -len(suffix)].strip(" ,")
-                notes.append(f"read '{suffix}' as 'the anchor is no longer present' -> +{ANCHOR_MARGIN_S}s margin")
-                break
-        else:
-            for suffix in _EVENT_SUFFIXES:
-                if lowered.endswith(" " + suffix):
-                    # "the cyclist arrives" -> retrieve "the cyclist"
-                    anchor_text = anchor_text[: -len(suffix)].strip(" ,")
-                    break
+        margin = 0.0
+        if suffix:
+            anchor_text = anchor_text[:-len(suffix)].strip(" ,")
+            if kind == "after" and suffix in _STATE_SUFFIXES:
+                margin = ANCHOR_MARGIN_S
+                notes.append(f"departure phrase '{suffix}' uses a {margin}s margin")
         parts = [p.strip(" ,") for p in re.split(r"\s+and\s+|\s*,\s*", anchor_text) if p.strip(" ,")]
         anchors = [p if p.split()[:1] and p.split()[0].lower() in ("a", "an", "the") else f"a {p}" for p in parts]
         if subject and anchors:
-            return TemporalConstraint(kind=kind, subject=subject, anchors=anchors, notes=notes)
+            return TemporalConstraint(kind=kind, subject=subject, anchors=anchors, margin_s=margin, notes=notes)
     return None

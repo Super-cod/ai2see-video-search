@@ -1,31 +1,18 @@
-#!/usr/bin/env python3
-"""Does tiling the frame fix the weak small-object result?
-
-Claim under test: the bicycle in Q03 is only a few dozen pixels wide, and the
-CLIP image tower sees the whole frame squashed to 224x224, so the bicycle's
-signal is averaged away by the parking lot around it.  Testable prediction: if
-that is the cause, scoring 2x2 crops of the same frames (each crop covering a
-quarter of the scene at 224x224) should push the frames that actually contain
-the cyclist above the ones that do not, without any change to the model.
-
-Run:  python experiments/tiles_probe.py --video videos/V2.mp4 --start 26 --end 40 --query "..."
-"""
-
-from __future__ import annotations
-
+"""Compare whole-frame and crop rankings at the exact index resolution and times."""
 import argparse
 import json
-import os
-import sys
 import tempfile
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from eval.score import in_window, keyed
 from videoseek.embed import ClipEmbedder
-from videoseek.frames import frames_in_window
+from videoseek.frames import Sampling, extract_frames
+from videoseek.index import IndexReader
+from videoseek.query import load_queries
+from videoseek.temporal import normalise_query, parse_temporal
 
 
 def tiles(img: Image.Image, grid: int = 2, overlap: float = 0.1):
@@ -42,47 +29,78 @@ def tiles(img: Image.Image, grid: int = 2, overlap: float = 0.1):
     return out
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--video", required=True)
-    ap.add_argument("--start", type=float, required=True)
-    ap.add_argument("--end", type=float, required=True)
-    ap.add_argument("--fps", type=float, default=1.0)
-    ap.add_argument("--query", required=True)
-    ap.add_argument("--grid", type=int, default=2)
-    ap.add_argument("--out", default=None)
+def crop_vectors(index, encoder, videos):
+    sampling = index.meta["sampling"]
+    config = Sampling(sampling["fps"], sampling["frame_width_px"])
+    output = np.empty((len(index), 4, encoder.dim), dtype=np.float32)
+    for vi, video in enumerate(index.video_ids):
+        path = index.video_path(video, videos)
+        if not path:
+            raise FileNotFoundError(video)
+        rows = np.flatnonzero(index.video_idx == vi)
+        with tempfile.TemporaryDirectory() as scratch:
+            paths, times = extract_frames(path, scratch, config)
+            if len(paths) != len(rows) or not np.allclose(times, index.times[rows], atol=1e-5, rtol=0):
+                raise ValueError(f"frame grid changed for {video}")
+            for start in range(0, len(paths), 8):
+                batch = []
+                for path in paths[start:start+8]:
+                    with Image.open(path) as img:
+                        batch.extend(tiles(img.convert("RGB")))
+                vectors = encoder.embed_crops(batch).reshape(-1, 4, encoder.dim)
+                output[rows[start:start+8]] = vectors.astype(np.float16)
+    # Match float16 storage and normalize on reload, as in IndexReader.
+    return output / np.maximum(np.linalg.norm(output, axis=-1, keepdims=True), 1e-12)
+
+
+def metrics(scores, relevant, videos, times):
+    order = np.argsort(-scores, kind="stable")
+    hits = relevant[order]
+    precision = hits.cumsum() / np.arange(1, len(order)+1)
+    return {
+        "hit_at_1": bool(hits[0]),
+        "precision_at_5": float(hits[:5].mean()),
+        "average_precision": round(float(precision[hits].mean()), 4),
+        "top_5": [{"video_id": videos[i], "time_s": float(times[i]),
+                   "in_window": bool(relevant[i])} for i in order[:5]],
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--index", required=True)
+    ap.add_argument("--queries", required=True)
+    ap.add_argument("--videos")
+    ap.add_argument("--labels", type=Path, default=Path("eval/windows.json"))
+    ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-
-    emb = ClipEmbedder(cache_dir=os.environ.get("HF_CACHE"))
-    qvec = emb.embed_text(args.query)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        paths, times = frames_in_window(args.video, args.start, args.end, args.fps, tmp, 960)
-        full = emb.embed_image_paths(paths)
-
-        tiled = []
-        for path in paths:
-            img = Image.open(path).convert("RGB")
-            tile_paths = []
-            for k, crop in enumerate(tiles(img, args.grid)):
-                tp = os.path.join(tmp, f"tile_{len(tiled)}_{k}.jpg")
-                crop.save(tp, quality=92)
-                tile_paths.append(tp)
-            vecs = emb.embed_image_paths(tile_paths)
-            tiled.append((vecs @ qvec).max())
-        tiled = np.array(tiled)
-
-    rows = [
-        {"time_s": round(t, 2), "full_frame": round(float((full[i] @ qvec)), 4), "tiled_max": round(float(tiled[i]), 4)}
-        for i, t in enumerate(times)
-    ]
-    result = {"query": args.query, "video": os.path.basename(args.video), "grid": args.grid, "rows": rows}
-    print(json.dumps(result, indent=2))
-    if args.out:
-        with open(args.out, "w") as fh:
-            json.dump(result, fh, indent=2)
-    return 0
+    index = IndexReader(args.index)
+    encoder = ClipEmbedder(index.meta["model"]["image_text_model"])
+    if encoder.revision != index.meta["model"].get("revision"):
+        raise ValueError("use the same model revision as the index")
+    crops = crop_vectors(index, encoder, args.videos)
+    videos = [index.video_ids[i] for i in index.video_idx]
+    labels = keyed(json.loads(args.labels.read_text()))
+    report = {"frames": len(index), "sampling": index.meta["sampling"], "grid": [2, 2],
+              "tile_extension_fraction": .1, "queries": {}, "excluded_temporal": []}
+    for q in load_queries(args.queries):
+        if parse_temporal(q["text"]):
+            report["excluded_temporal"].append(q["id"])
+            continue
+        label = labels[q["id"]]
+        relevant = np.array([in_window(label, v, t) for v, t in zip(videos, index.times)])
+        if not relevant.any():
+            raise ValueError(f"no labelled positive samples for {q['id']}")
+        vec = encoder.embed_text(normalise_query(q["text"]))
+        local = crops @ vec
+        methods = {"whole": index.embeddings @ vec,
+                   "crop_max": local.max(axis=1), "crop_mean": local.mean(axis=1)}
+        result = {"positive_frames": int(relevant.sum())}
+        for method, scores in methods.items():
+            result[method] = metrics(scores, relevant, videos, index.times)
+        report["queries"][q["id"]] = result
+    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

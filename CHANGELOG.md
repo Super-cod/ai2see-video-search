@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-26 - Stage 1 evaluation and baseline review
+
+- Added offline, visually reviewed time windows and a script to check the five
+  answers. The windows never enter retrieval.
+- Replaced the short bicycle probe with a matched comparison across both clips.
+  The Stage 1 index still uses one embedding per whole frame.
+- Benchmarked five timed passes after warm-up. Separate search and refinement
+  statistics include the median and 95th percentile.
+- Rank anchor evidence before time availability. Apply the two-second delay
+  only to departure phrases and distinguish simple pursuits and place names.
+- Added regression tests for these cases, scoring and timing. Tests no longer
+  need PyTorch imports. All five submitted predictions are unchanged.
+
 ## 2026-12-26 - Stage 1 verification
 
 - Rebuilt the frame index with the corrected sampler and pinned CLIP revision.

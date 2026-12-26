@@ -13,7 +13,6 @@ loss) to retain the entire field of view.
 from __future__ import annotations
 
 import numpy as np
-import torch
 from PIL import Image
 
 DEFAULT_MODEL = "openai/clip-vit-base-patch32"
@@ -41,6 +40,7 @@ def _features(out):
 class ClipEmbedder:
     def __init__(self, model_id: str = DEFAULT_MODEL, device: str | None = None,
                  cache_dir: str | None = None, batch_size: int = 8):
+        import torch
         from transformers import CLIPModel, CLIPProcessor
 
         self.model_id = model_id
@@ -59,15 +59,24 @@ class ClipEmbedder:
         return img.resize((self.image_size, self.image_size), Image.BICUBIC)
 
     # ---------------------------------------------------------------- images
-    @torch.no_grad()
     def embed_image_paths(self, paths, progress=None) -> np.ndarray:
+        return self._embed(paths, self._square, progress)
+
+    def embed_crops(self, images) -> np.ndarray:
+        """Use the same square preprocessing on in-memory RGB crops."""
+        size = (self.image_size, self.image_size)
+        return self._embed(images, lambda img: img.resize(size, Image.BICUBIC))
+
+    def _embed(self, paths, prepare, progress=None):
+        import torch
         chunks = []
         for start in range(0, len(paths), self.batch_size):
             batch_paths = paths[start:start + self.batch_size]
-            images = [self._square(p) for p in batch_paths]
+            images = [prepare(p) for p in batch_paths]
             inputs = self.processor(images=images, return_tensors="pt")
             inputs = {k: v.to(self.device) for k, v in inputs.items()}
-            feats = _features(self.model.get_image_features(**inputs))
+            with torch.no_grad():
+                feats = _features(self.model.get_image_features(**inputs))
             feats = feats / feats.norm(dim=-1, keepdim=True)
             chunks.append(feats.float().cpu().numpy())
             if progress:
@@ -77,13 +86,14 @@ class ClipEmbedder:
         return np.concatenate(chunks, axis=0)
 
     # ------------------------------------------------------------------ text
-    @torch.no_grad()
     def embed_text(self, text: str) -> np.ndarray:
         """One query -> one 512-d vector, averaged over the prompt templates."""
+        import torch
         prompts = [t.format(text) for t in PROMPT_TEMPLATES]
         inputs = self.processor(text=prompts, return_tensors="pt", padding=True, truncation=True)
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
-        feats = _features(self.model.get_text_features(**inputs))
+        with torch.no_grad():
+            feats = _features(self.model.get_text_features(**inputs))
         feats = feats / feats.norm(dim=-1, keepdim=True)
         vec = feats.mean(dim=0)
         vec = vec / vec.norm()

@@ -1,0 +1,32 @@
+{
+  "queries": 5,
+  "correct_clip": 5,
+  "window_hits": 5,
+  "details": [
+    {
+      "id": "Q01",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q02",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q03",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q04",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q05",
+      "clip_correct": true,
+      "in_window": true
+    }
+  ]
+}

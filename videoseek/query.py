@@ -62,6 +62,11 @@ def load_queries(path: str) -> List[Dict]:
     return queries
 
 
+def _in_order(times, pivot, after, margin):
+    delta = times - pivot if after else pivot - times
+    return (delta > 0) & (delta >= margin)
+
+
 def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
     """Score all anchors per clip. Never compare times from separate videos."""
     phrases = constraint.anchors
@@ -77,12 +82,12 @@ def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
         # A viable clip needs time on the requested side of every anchor.
         boundary = int(np.argmax(index.times[best]) if after else np.argmin(index.times[best]))
         pivot = float(index.times[best[boundary]])
-        delta = index.times[rows] - pivot if after else pivot - index.times[rows]
-        valid = rows[delta >= constraint.margin_s]
-        candidates.append((bool(valid.size), float(peaks.mean()), video_id,
+        valid = rows[_in_order(index.times[rows], pivot, after, constraint.margin_s)]
+        candidates.append((float(peaks.mean()), bool(valid.size), video_id,
                            best, peaks, boundary, valid, rows))
 
-    feasible, _, video_id, best, peaks, boundary, valid, rows = max(
+    # Rank by visual evidence. Available time breaks exact ties only.
+    _, feasible, video_id, best, peaks, boundary, valid, rows = max(
         candidates, key=lambda c: c[:2]
     )
     found = [
@@ -94,7 +99,7 @@ def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
     mask = np.zeros(len(index.times), dtype=bool)
     fallback = not feasible
     if fallback:
-        print(f"[warn] no clip satisfies the time margin, using all of {video_id}", file=sys.stderr)
+        print(f"[warn] no ordered sample in strongest anchor clip {video_id}, using that clip without ordering", file=sys.stderr)
     mask[valid if feasible else rows] = True
     return mask, {
         "kind": constraint.kind,
@@ -243,7 +248,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
                     margin = hit.constraint["margin_s"]
                     after = hit.constraint["kind"] == "after"
                     keep = [(p, t) for p, t in zip(paths, times)
-                            if (t >= anchor + margin if after else t <= anchor - margin)]
+                            if _in_order(t, anchor, after, margin)]
                     paths = [p for p, _ in keep]
                     times = [t for _, t in keep]
                 if paths:
@@ -271,7 +276,8 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
         if verbose:
             extra = ""
             if hit.constraint:
-                extra = f"  [{hit.constraint['kind']} {hit.constraint['chosen_anchor']['anchor']} @ {hit.constraint['chosen_anchor']['time_s']}s]"
+                relation = "unordered fallback for" if hit.constraint["fallback"] else hit.constraint["kind"]
+                extra = f"  [{relation} {hit.constraint['chosen_anchor']['anchor']} @ {hit.constraint['chosen_anchor']['time_s']}s]"
             print(f"{q['id']}: {best_video} @ {hit.time_s:6.2f}s  score {hit.score:.4f}"
                   f"{' (refined)' if refined else ''}{extra}", flush=True)
             if hit.moved_by_diversity:

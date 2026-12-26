@@ -16,6 +16,8 @@ AI2SEE Stage 1 semantic video retrieval. A natural-language question returns one
 
 ![Five retrieved frames with query IDs, clip IDs, timestamps and cosine scores](reports/contact_sheet.jpg)
 
+The [offline check](reports/evaluation.json) found the correct clip and a timestamp in the [reviewed windows](eval/windows.json) for all five examples. These are retrospective development checks. The two indoor questions mainly test clip selection because the scene persists throughout V1. The small packet cannot establish accuracy on unseen footage.
+
 ## Run
 
 Use Python 3.11 in a clean virtual environment with FFmpeg and ffprobe on PATH. Install the PyTorch build for your hardware and the remaining dependencies with the command below. The default device is CUDA if available, otherwise CPU. The first run needs network access to cache the public model weights (about 605 MB). The supplied MP4s are local only. Use the directory containing them as the videos argument.
@@ -39,7 +41,7 @@ The saved index records local source paths. If footage moves, add `--videos NEW_
 1. **Sample once.** FFmpeg emits two frames per second at 640 px wide. The 0.5 s spacing costs 120 encodings per minute and gives several chances to catch actions lasting a few seconds. Very short events can fall between samples. The filter uses `fps=2:round=up` with `showinfo` so that the picture at a grid point is the source frame at or just before it on the supplied 30 fps footage. Pixel-encoded test clips check the timestamp behavior.
 2. **Store the scene.** Resize the entire frame to 224 by 224. This distorts shapes but retains the edges where vehicles enter. Center cropping a 16:9 image loses about 22% from each side. Save normalized CLIP vectors in float16 in `embeddings.npy`, times and video rows in `frames.npz`, and model, sampling and clip information in `meta.json`. Temporary JPEGs are discarded.
 3. **Rank independently.** Remove leading request words and encode the description alone, as a photo caption and as a surveillance caption. Normalize each text vector, average and normalize again. On reload the image vectors are renormalized in float32. Their dot products with the query give cosine similarity in [-1, 1]. Larger values indicate a stronger relative match for this query. Scores are uncalibrated and cannot be read as probabilities. Two questions can share a frame. The optional `--diversify` heuristic changes this behavior and was off for the reported results.
-4. **Handle simple order.** For a recognized before/after clause, find each anchor's peak in each clip. Choose the feasible clip with the highest mean anchor peak. Restrict the subject search to at least two seconds after the latest peak or before the earliest. If no clip has a feasible frame, warn and search the best anchor clip without the time constraint. The returned score measures the subject. A peak is only a proxy for an event boundary. The rules do not track objects, infer direction or reliably handle nested events.
+4. **Handle simple order.** For a recognized before/after clause, find each anchor's peak in each clip. Choose the clip with the highest mean anchor peak. Available time only breaks a tie. Search strictly after the latest peak or before the earliest. For departure phrases such as "after the bus leaves", require a two-second delay. If the selected clip has no eligible frame, the Stage 1 baseline warns, records the query in `ordering_fallbacks` and searches that clip without the time constraint. The returned score measures the subject. A peak is only a proxy for an event boundary. The rules do not track objects, infer direction or reliably handle nested events.
 5. **Refine locally.** Reuse the text vector to score a one-second window around the winner at 6 fps. Keep an improvement only within the active time constraint. Only this small window needs the source video during search. Report seconds rounded to two decimals.
 
 ## Measured performance
@@ -50,33 +52,54 @@ Tested on Windows with an NVIDIA GeForce RTX 3050 Laptop GPU, Python 3.11.9, PyT
 |---|---:|
 | Inputs | 2 clips, each 60 s at 1920 x 1080, 30 fps |
 | Frames indexed | 240 total, 120 per clip |
-| Saved index size, all three files | 247,946 bytes |
-| Index build including cached model load | 19.63 s |
-| Model load within index build | 13.38 s |
-| Fresh search process model load | 20.82 s |
-| Five questions after loading, including first inference | 4.8118 s |
-| Warm scoring and refinement, mean of five repeats | 897.9 ms/query |
+| Saved index size, all three files | 247,904 bytes |
+| Index build including cached model load | 29.72 s |
+| Model load within index build | 17.21 s |
+| Fresh search process model load | 21.17 s |
+| Five questions after loading, including first inference | 2.598 s |
 
 Index timing runs from model initialization through writing both arrays. It excludes downloading weights, interpreter startup and the final metadata write. The shared [index report](reports/index_stats.json) omits local file paths. Actual index size varies with path lengths. The [search timer](reports/run_stats.json) starts after loading the index, queries and model and ends before writing the output JSON.
 
-For the warm measurement, the same questions appear twice in one batch with distinct IDs. Average the sum of coarse and refinement time for each of the last five entries in [repeat statistics](reports/repeat_stats.json). This excludes first-use GPU initialization and small bookkeeping costs. The repeated answers matched the original run. These measurements describe this machine and packet.
+### Warm query latency
+
+The [benchmark](eval/benchmark.py) runs one warm-up pass and five measured passes over the five questions in one process. Each phase discards its first five observations. The [25 paired observations](reports/repeat_stats.json) use the original query order. Repetition measures runtime variation on this packet. It adds no new evaluation questions.
+
+| Phase | Mean (ms) | Median (ms) | P95 (ms) |
+|---|---:|---:|---:|
+| Coarse search | 18.36 | 13.40 | 39.48 |
+| Local refinement | 425.68 | 391.50 | 597.92 |
+| Combined | 444.04 | 416.60 | 612.16 |
+
+All five passes returned the same answers as the warm-up. Local refinement accounted for about 96% of mean processing time.
+
+The coarse phase covers parsing, text encoding, dot products and ranking. Refinement includes temporary files, FFmpeg seeking and decoding, local image encoding and scoring. Combined statistics use the sum of paired phase measurements before computing percentiles. The batch processes these phases separately. This is processing time per query and excludes model loading, queueing, output serialization and batch bookkeeping. P95 uses linear interpolation.
+
+## Weak result and diagnostic
+
+The cyclist is small in the wide shot. At 38 s the rider is near the edge, yet this frame ranked third for Q03. I tested whether crops rank clear side views higher. The [matched comparison](reports/tiles_probe.json) used all 240 timestamps at the same 640 px width and 2 fps. It compared frame rankings against the reviewed windows. A higher raw score alone cannot show an improvement when each frame gets four chances to match.
+
+| Query | Full-frame AP | Best crop AP | Mean crop AP |
+|---|---:|---:|---:|
+| Q03 cyclist | 0.7544 | 0.8480 | 0.8238 |
+| Q02 bus | 0.9736 | 0.6750 | 0.8758 |
+
+Average precision (AP) averages precision at each relevant frame's rank. Crops helped the cyclist ranking but hurt the bus ranking. All methods returned a first frame within the reviewed windows for both queries. The baseline keeps whole frames. See [criteria, other queries and limitations](notes/stage1-findings.md).
 
 ## Verification
+
+Run from the repository root after indexing. Only the offline evaluation tools read the labelled windows.
 
 ```sh
 python -m unittest discover -s tests -v
 python main.py search --index index --queries queries.json --out answers.json --stats-out reports/run_stats.json
-python experiments/tiles_probe.py --video videos/V2.mp4 --start 26 --end 40 --query "someone riding a bicycle between parked cars" --out reports/tiles_probe.json
+python -m eval.score --answers answers.json --out reports/evaluation.json
+python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/repeat_stats.json
+python -m experiments.tiles_probe --index index --queries queries.json --out reports/tiles_probe.json
 ```
 
-The tests use controlled vectors and synthetic clips. An additional search against a relocated copy of the real index with missing sources returned the same five clip IDs, without rebuilding the index. Run the following to reproduce the warm measurement with temporary input and output files.
+The 24 regression tests use synthetic clips and controlled vectors. They run with NumPy, Pillow and FFmpeg without importing PyTorch or Transformers. The CLI and both model experiments require the full dependency file. The scoring script uses only the Python standard library.
 
-```sh
-python -c "import json; q=json.load(open('queries.json')); json.dump([dict(x,id='warmup-'+str(x['id'])) for x in q]+q,open('repeat-input.json','w'))"
-python main.py search --index index --queries repeat-input.json --out repeat-answers.json --stats-out reports/repeat_stats.json
-```
-
-**Weak case.** The bicycle occupies little of a wide frame. In a 14-frame check of V2, a full-frame ranking placed a near-edge view at 38 s second. Four overlapping tiles moved a clearer view at 34 s to first place. Both methods found a valid first frame. The [inspection notes](notes/stage1-findings.md) explain the test, the manual criterion and why this small experiment does not establish a general improvement.
+AI assistance covered code review, implementation, test design, visual inspection and documentation. The [agent log](AGENT_LOG.md) records which checks led to each change.
 
 ## Credits
 
