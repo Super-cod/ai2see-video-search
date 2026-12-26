@@ -1,9 +1,17 @@
 """Frame sampling.
 
 We sample uniformly at a fixed frame rate with a single ffmpeg pass and read the
-exact presentation timestamp of every written frame from ffmpeg's `showinfo`
-filter, so the timestamps in the index are measured, not inferred from the frame
-counter.  Uniform sampling is deliberate: the queries ask for a *moment*, so the
+timestamp of every written frame from ffmpeg's `showinfo` filter.
+
+Timestamp note.  After the `fps` filter, showinfo prints the output slot time
+(0, 0.5, 1.0 ... at 2 fps), not the source frame's own time.  With the filter's
+default rounding (`round=near`) each slot keeps the *last* source frame that
+rounds into it, so the picture shown is up to half a sampling interval later
+than its label (0.233 s at 2 fps on 30 fps footage).  We therefore use
+`round=up`, which keeps the source frame at or just before the slot time: the
+label is then correct to within one source frame (0-33 ms on 30 fps footage).
+`tests/test_frames.py` checks this on a clip whose frame numbers are written
+into the pixels.  Uniform sampling is deliberate: the queries ask for a *moment*, so the
 sampling grid sets the worst-case temporal error (1 / fps / 2 seconds).
 """
 
@@ -17,6 +25,16 @@ from dataclasses import dataclass
 from typing import List, Tuple
 
 _PTS_RE = re.compile(r"pts_time:([0-9]+\.?[0-9]*)")
+
+
+def _fps_filter(fps: float) -> str:
+    """Uniform sampling whose output label matches the frame it shows.
+
+    `round=up` keeps the source frame at or just before each output slot; the
+    default `round=near` keeps the last frame before the next slot instead, which
+    shifts the content up to half a sampling interval past its label.
+    """
+    return f"fps={fps}:round=up"
 
 
 @dataclass
@@ -48,7 +66,7 @@ def extract_frames(video_path: str, out_dir: str, sampling: Sampling) -> Tuple[L
         os.remove(stale)
 
     pattern = os.path.join(out_dir, "%06d.jpg")
-    vf = f"fps={sampling.fps},scale={sampling.width}:-2,showinfo"
+    vf = f"{_fps_filter(sampling.fps)},scale={sampling.width}:-2,showinfo"
     cmd = [
         "ffmpeg", "-hide_banner", "-nostdin", "-v", "info", "-i", video_path,
         "-vf", vf, "-q:v", str(sampling.jpeg_quality),
@@ -86,7 +104,7 @@ def frames_in_window(video_path: str, start_s: float, end_s: float, fps: float,
     for stale in glob.glob(os.path.join(out_dir, "*.jpg")):
         os.remove(stale)
     pattern = os.path.join(out_dir, "%06d.jpg")
-    vf = f"fps={fps},scale={width}:-2,showinfo"
+    vf = f"{_fps_filter(fps)},scale={width}:-2,showinfo"
     cmd = [
         "ffmpeg", "-hide_banner", "-nostdin", "-v", "info",
         "-ss", f"{max(start_s, 0.0):.3f}", "-t", f"{max(end_s - start_s, 0.05):.3f}",
