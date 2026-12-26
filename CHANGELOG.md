@@ -1,9 +1,17 @@
 # Changelog
 
-Newest first. Later checkpoints record their changes here rather than rewriting
-the checkpoint 1 code in place.
+## 2026-12-26 - Stage 1 verification
 
-## 2026-12-26 - stage 1 fixes before checkpoint 2
+- Rebuilt the frame index with the corrected sampler and pinned CLIP revision.
+  Regenerated answers, contact sheet, timing reports and the tile experiment.
+- Reuse each query vector and report the complete batch time after model load.
+  Count all three index files and discard temporary JPEGs.
+- Rank questions independently by default. Select all anchors within one clip
+  and preserve ordering constraints during refinement.
+- Added tests for query independence, temporal boundaries, spatial phrases,
+  index persistence and the actual serialized index size.
+
+## 2026-12-26 - initial sampling and parser fixes
 
 - Frame timestamps: sampling uses `fps=<rate>:round=up`. With ffmpeg's default
   rounding each sampled picture was up to 0.233 s later than its label (2 fps,
@@ -16,10 +24,10 @@ the checkpoint 1 code in place.
   man" used to become "dog, after a man".
 - Added `tests/` (stdlib `unittest`): each fix has a regression test that fails
   on the checkpoint 1 code.
-- The five checkpoint 1 queries parse exactly as before; only the timestamp fix
-  can move an answer, by at most a fraction of a second, once the index is rebuilt.
+- The five example queries parse as before. Changing the sampled pixels can
+  change which moment ranks first. Rebuild the index before comparing results.
 
-## 2026-12-26 - checkpoint 1 submitted
+## 2026-12-26 - first baseline
 
 - Uniform 2 fps sampling with ffmpeg `showinfo` timestamps; frames squashed to the
   model's square input so wide shots keep their edges.

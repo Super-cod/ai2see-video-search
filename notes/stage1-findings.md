@@ -1,37 +1,22 @@
-# Checkpoint 1 findings
+# Stage 1 checks
 
-Run: 2 clips x 60 s, 1920x1080, 30 fps. Index 240 frames at 2 fps. CPU only.
+## What the frames show
 
-## What worked
+I checked the rendered contact sheet against the questions. The wide shot at V1 3.50 s includes multiple bench rows. At V1 53.50 s the person sits on the right end of the pink bench near the windows. V2 17.00 s shows the white bus crossing the foreground. At V2 35.33 s the rider is just left of the red SUV.
 
-- One frame per query, all five answers are frames where the requested evidence is
-  visible: the wide waiting area with rows of benches (V1 2.67 s), the white bus
-  crossing the parking lot in the foreground (V2 17.00 s), the cyclist among the
-  parked cars (V2 35.17 s), a person seated on the pink bench by the window
-  (V1 41.50 s), the pedestrian walking left across the lot after the bicycle
-  (V2 54.50 s).
-- Squashing the frame instead of centre-cropping matters on this footage: the bus
-  enters from the right edge of a wide shot, exactly the region a centre crop
-  removes.
-- Sub-frame refinement moves answers off the 2 fps grid (Q01 2.50 -> 2.67 s,
-  Q03 35.00 -> 35.17 s) at 0.6-1.3 s per query, which is an acceptable warm
-  latency for five queries.
+One image cannot establish walking direction. I compared V2 at 53.67, 54.17, 54.67 and 55.17 s. The pedestrian moves left relative to the pole and parked vehicles. The bus and cyclist have both left the scene. The temporal rule uses the peak bicycle match at 35.00 s plus a two-second margin. The rider is still partly visible at 37 s, so the margin alone does not guarantee departure.
 
-## What did not work on the first attempt
+## Weak case and experiment
 
-- Q05 without a temporal layer: V1 @ 2.50 s (waiting room). A per-frame cosine
-  cannot represent "after", so the words "pedestrian walking left" matched an
-  indoor frame. Fixed with the anchor-based constraint in `videoseek/temporal.py`.
-- Q01 and Q04 both returned V1 @ 41.50 s. The scores were within 0.6% of each
-  other, so the ranking genuinely could not separate them; the fix is the
-  diversity pass, not a better prompt.
-- The bicycle query is the weakest. The tiles probe shows the cause is spatial
-  resolution, not wording: 2x2 crops move the peak from 35 s (cyclist leaving) to
-  31-33 s (cyclist among the cars).
+For Q03 the global image vector has to encode a small rider along with the parking lot. The second-highest whole-frame score in a one-second sweep occurs at 38 s, when the cyclist is near the right edge. My hypothesis was that greater local detail would put more clearly visible side views near the top.
 
-## Next (checkpoint 2)
+I sampled 14 frames from 26 through 39 seconds at 1 fps and 960 px wide. For each I compared its full-frame score with the maximum over four overlapping crops, using the same checkpoint, query and prompt ensemble. The main index uses 640 px width at 2 fps, so only compare the two columns within this probe.
 
-- Score frames by 2x2 tiles as well as the whole frame, and measure the change on
-  the same queries instead of assuming it helps.
-- Look at what the failure mode is for small objects that overlap each other
-  (people on benches, pedestrians behind cars), which tiling alone may not fix.
+| Ranking | Top five seconds in order | Clear side views in top five |
+|---|---|---|
+| Whole frame | 35, 38, 31, 34, 32 | 4/5 |
+| Best of four tiles | 34, 31, 32, 33, 35 | 5/5 |
+
+For this visual check I counted a clear side view when the rider and both wheels were visible in profile in the open lane between the parked cars. I marked 31 through 35 seconds after inspecting the sequence. This is a retrospective check of one event. Both methods already return a useful first frame. Taking a maximum over four regions can raise scores even when the object is absent, and a crop can hide spatial context. I kept whole frames for Stage 1. A stronger test would label additional interactions and negatives before comparing rankings.
+
+See [the raw scores](../reports/tiles_probe.json) and [the reproduction command](../README.md#verification).

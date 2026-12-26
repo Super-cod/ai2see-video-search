@@ -4,10 +4,10 @@ Image and text vectors land in the same 512-d space, L2-normalised, so the dot
 product between them is a cosine similarity in [-1, 1].
 
 Frame preprocessing: CLIP's processor resizes the shortest side to 224 and then
-centre-crops.  On 16:9 footage that crop throws away the left and right thirds,
+centre-crops.  On 16:9 footage that crop throws away about 22% from each side,
 which is exactly where a bus crosses the foreground of a wide parking-lot shot.
-We therefore squash the full frame to 224x224 (aspect distortion, no content
-loss) and keep every pixel of the scene in the embedding.
+We therefore squash the full frame to 224x224 (aspect distortion and detail
+loss) to retain the entire field of view.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import torch
 from PIL import Image
 
 DEFAULT_MODEL = "openai/clip-vit-base-patch32"
+DEFAULT_REVISION = "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268"
 
 # Prompt ensembling: three phrasings averaged per query.  CLIP's text encoder is
 # sensitive to phrasing, and the assessment queries are written as descriptions
@@ -44,14 +45,16 @@ class ClipEmbedder:
 
         self.model_id = model_id
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = CLIPModel.from_pretrained(model_id, cache_dir=cache_dir).to(self.device).eval()
-        self.processor = CLIPProcessor.from_pretrained(model_id, cache_dir=cache_dir)
+        self.revision = DEFAULT_REVISION if model_id == DEFAULT_MODEL else None
+        source = {"cache_dir": cache_dir, "revision": self.revision}
+        self.model = CLIPModel.from_pretrained(model_id, **source).to(self.device).eval()
+        self.processor = CLIPProcessor.from_pretrained(model_id, use_fast=False, **source)
         self.batch_size = batch_size
         self.dim = int(self.model.config.projection_dim)
         self.image_size = int(self.model.config.vision_config.image_size)
 
     def _square(self, path: str) -> Image.Image:
-        """Full frame squashed to the model's square input: no crop, no content loss."""
+        """Full frame squashed to the model's square input: no crop."""
         img = Image.open(path).convert("RGB")
         return img.resize((self.image_size, self.image_size), Image.BICUBIC)
 

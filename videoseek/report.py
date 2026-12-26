@@ -19,7 +19,8 @@ COLS = 2
 
 
 def _font(size: int):
-    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    for path in ("C:/Windows/Fonts/arial.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                  "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"):
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
@@ -34,7 +35,7 @@ def build_contact_sheet(index_dir: str, answers_path: str, out_path: str,
 
     texts: Dict[str, str] = {}
     if queries_path and os.path.exists(queries_path):
-        with open(queries_path) as fh:
+        with open(queries_path, encoding="utf-8-sig") as fh:
             texts = {q["id"]: q["text"] for q in json.load(fh)}
 
     rows = (len(answers) + COLS - 1) // COLS

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import tempfile
 from typing import Dict, List
 
 import numpy as np
@@ -39,12 +40,12 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         raise SystemExit(f"no video files found in {videos_dir}")
 
     os.makedirs(out_dir, exist_ok=True)
-    work_dir = os.path.join(out_dir, "_frames")
-    os.makedirs(work_dir, exist_ok=True)
+    if len({os.path.splitext(f)[0] for f in video_files}) != len(video_files):
+        raise ValueError("each video needs a unique filename stem")
 
-    started = time.time()
+    started = time.perf_counter()
     embedder = ClipEmbedder(model_id=model_id, device=device, cache_dir=cache_dir, batch_size=batch_size)
-    load_s = time.time() - started
+    load_s = time.perf_counter() - started
 
     sampling = Sampling(fps=fps, width=width)
     all_vectors: List[np.ndarray] = []
@@ -55,16 +56,19 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
     for vi, name in enumerate(video_files):
         path = os.path.abspath(os.path.join(videos_dir, name))
         video_id = os.path.splitext(name)[0]
-        t0 = time.time()
-        frame_paths, frame_times = extract_frames(path, os.path.join(work_dir, video_id), sampling)
-        t_extract = time.time() - t0
+        with tempfile.TemporaryDirectory() as scratch:
+            t0 = time.perf_counter()
+            frame_paths, frame_times = extract_frames(path, scratch, sampling)
+            t_extract = time.perf_counter() - t0
+            if not frame_paths:
+                raise ValueError(f"no frames sampled from {name}")
 
-        t0 = time.time()
-        vectors = embedder.embed_image_paths(
-            frame_paths,
-            progress=(lambda done, total: print(f"  {video_id}: {done}/{total} frames", flush=True)) if verbose else None,
-        )
-        t_embed = time.time() - t0
+            t0 = time.perf_counter()
+            vectors = embedder.embed_image_paths(
+                frame_paths,
+                progress=(lambda done, total: print(f"  {video_id}: {done}/{total} frames", flush=True)) if verbose else None,
+            )
+            t_embed = time.perf_counter() - t0
 
         all_vectors.append(vectors)
         times.extend(frame_times)
@@ -91,12 +95,13 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         video_idx=np.asarray(video_idx, dtype=np.int16),
     )
 
-    total_s = time.time() - started
+    total_s = time.perf_counter() - started
     meta = {
         "index_version": INDEX_VERSION,
         "created_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "model": {
             "image_text_model": model_id,
+            "revision": embedder.revision,
             "embedding_dim": int(matrix.shape[1]),
             "weights_source": f"huggingface:{model_id}",
             "device": embedder.device,
@@ -111,7 +116,7 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         "counts": {
             "videos": len(video_files),
             "frames": int(matrix.shape[0]),
-            "index_bytes": int(matrix.astype(np.float16).nbytes),
+            "index_bytes": 0,
         },
         "timings": {
             "model_load_s": round(load_s, 2),
@@ -119,8 +124,17 @@ def build_index(videos_dir: str, out_dir: str, fps: float = 2.0, width: int = 64
         },
         "videos": videos_meta,
     }
-    with open(os.path.join(out_dir, "meta.json"), "w") as fh:
-        json.dump(meta, fh, indent=2)
+    # Count all three files, including the digits of the size field itself.
+    array_bytes = sum(os.path.getsize(os.path.join(out_dir, f))
+                      for f in ("embeddings.npy", "frames.npz"))
+    while True:
+        data = json.dumps(meta, indent=2).encode("utf-8")
+        size = array_bytes + len(data)
+        if size == meta["counts"]["index_bytes"]:
+            break
+        meta["counts"]["index_bytes"] = size
+    with open(os.path.join(out_dir, "meta.json"), "wb") as fh:
+        fh.write(data)
     return meta
 
 
@@ -132,9 +146,12 @@ class IndexReader:
         with open(os.path.join(index_dir, "meta.json")) as fh:
             self.meta = json.load(fh)
         self.embeddings = np.load(os.path.join(index_dir, "embeddings.npy")).astype(np.float32)
-        frames = np.load(os.path.join(index_dir, "frames.npz"))
-        self.times = frames["times"]
-        self.video_idx = frames["video_idx"]
+        # Restore unit length after float16 storage.
+        norms = np.linalg.norm(self.embeddings, axis=1, keepdims=True)
+        self.embeddings /= np.maximum(norms, 1e-12)
+        with np.load(os.path.join(index_dir, "frames.npz")) as frames:
+            self.times = frames["times"]
+            self.video_idx = frames["video_idx"]
         self.video_ids = [v["video_id"] for v in self.meta["videos"]]
         if self.embeddings.shape[0] != self.times.shape[0]:
             raise RuntimeError("index is inconsistent: embeddings and timestamps differ in length")

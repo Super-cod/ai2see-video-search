@@ -1,5 +1,5 @@
-# Pinned to what the submission was built and measured with (see README "Environment").
-torch==2.14.1
-transformers==5.20.2
-pillow>=10.0
-numpy>=1.26
+# Tested with Python 3.11. Install the platform-appropriate torch build.
+torch==2.11.0
+transformers==4.57.6
+pillow==11.1.0
+numpy==1.26.4

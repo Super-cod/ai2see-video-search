@@ -1,26 +1,23 @@
 {
-  "model_load_s": 2.41,
+  "model_load_s": 20.82,
   "queries": 5,
   "coarse_query_ms": [
-    49.5,
-    45.1,
-    42.0,
-    46.0,
-    108.0
+    631.6,
+    28.9,
+    27.6,
+    29.0,
+    89.6
   ],
   "refine_query_ms": [
-    755.9,
-    1295.2,
-    589.4,
-    1069.9,
-    819.9
+    925.5,
+    1069.4,
+    594.5,
+    648.0,
+    764.3
   ],
-  "warm_total_s": 4.82,
+  "warm_total_s": 4.8118,
+  "mean_query_ms": 962.4,
   "frames_indexed": 240,
-  "diversity_moves": [
-    {
-      "id": "Q01",
-      "note": "moved 41.50s -> 2.50s: the top frame was already the answer to another query (score 0.327 -> 0.325)"
-    }
-  ]
+  "ordering_fallbacks": [],
+  "diversity_moves": []
 }

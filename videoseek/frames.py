@@ -11,8 +11,8 @@ than its label (0.233 s at 2 fps on 30 fps footage).  We therefore use
 `round=up`, which keeps the source frame at or just before the slot time: the
 label is then correct to within one source frame (0-33 ms on 30 fps footage).
 `tests/test_frames.py` checks this on a clip whose frame numbers are written
-into the pixels.  Uniform sampling is deliberate: the queries ask for a *moment*, so the
-sampling grid sets the worst-case temporal error (1 / fps / 2 seconds).
+into the pixels. Between consecutive samples the closest grid point is at
+most half an interval away. This is not a bound on retrieval error.
 """
 
 from __future__ import annotations
@@ -116,5 +116,5 @@ def frames_in_window(video_path: str, start_s: float, end_s: float, fps: float,
     rel = [float(m) for m in _PTS_RE.findall(proc.stderr)]
     paths = sorted(glob.glob(os.path.join(out_dir, "*.jpg")))
     if len(paths) != len(rel):
-        rel = rel[: len(paths)]
+        raise RuntimeError(f"window has {len(paths)} frames but {len(rel)} timestamps")
     return paths, [max(start_s, 0.0) + t for t in rel]

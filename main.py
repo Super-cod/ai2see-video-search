@@ -52,7 +52,7 @@ def cmd_search(args) -> int:
         refine_fps=args.refine_fps,
         window_s=args.window,
         videos_dir=args.videos,
-        diversify_results=not args.no_diversify,
+        diversify_results=args.diversify,
         device=None if args.device == "auto" else args.device,
         cache_dir=args.cache_dir,
     )
@@ -93,10 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--out", required=True, help="answers.json to write")
     p_search.add_argument("--videos", default=None,
                           help="directory holding the source videos (needed only for sub-frame refinement)")
-    p_search.add_argument("--top-k", type=int, default=5)
+    p_search.add_argument("--top-k", type=int, default=50, help="candidate limit for --diversify")
     p_search.add_argument("--no-refine", action="store_true", help="skip the +/-0.5 s refinement pass")
-    p_search.add_argument("--no-diversify", action="store_true",
-                          help="allow two queries to return the same frame (diversity pass off)")
+    p_search.add_argument("--diversify", action=argparse.BooleanOptionalAction, default=False,
+                          help="experimentally favor distinct frames across the query batch")
     p_search.add_argument("--refine-fps", type=float, default=6.0)
     p_search.add_argument("--window", type=float, default=0.5, help="refinement half-window in seconds")
     p_search.add_argument("--device", default="auto")

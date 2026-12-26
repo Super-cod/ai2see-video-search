@@ -21,6 +21,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import numpy as np
 from PIL import Image
 
 from videoseek.embed import ClipEmbedder
@@ -52,7 +53,7 @@ def main() -> int:
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    emb = ClipEmbedder(cache_dir=os.environ.get("HF_CACHE", "/tmp/hf-cache"))
+    emb = ClipEmbedder(cache_dir=os.environ.get("HF_CACHE"))
     qvec = emb.embed_text(args.query)
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -69,13 +70,13 @@ def main() -> int:
                 tile_paths.append(tp)
             vecs = emb.embed_image_paths(tile_paths)
             tiled.append((vecs @ qvec).max())
-        tiled = __import__("numpy").array(tiled)
+        tiled = np.array(tiled)
 
     rows = [
         {"time_s": round(t, 2), "full_frame": round(float((full[i] @ qvec)), 4), "tiled_max": round(float(tiled[i]), 4)}
         for i, t in enumerate(times)
     ]
-    result = {"query": args.query, "video": args.video, "grid": args.grid, "rows": rows}
+    result = {"query": args.query, "video": os.path.basename(args.video), "grid": args.grid, "rows": rows}
     print(json.dumps(result, indent=2))
     if args.out:
         with open(args.out, "w") as fh:

@@ -1,0 +1,33 @@
+{
+  "model_load_s": 23.69,
+  "queries": 10,
+  "coarse_query_ms": [
+    448.2,
+    38.8,
+    32.1,
+    35.1,
+    110.4,
+    32.8,
+    41.1,
+    40.8,
+    40.0,
+    107.6
+  ],
+  "refine_query_ms": [
+    967.0,
+    1169.6,
+    636.0,
+    709.6,
+    781.4,
+    740.2,
+    1161.0,
+    734.3,
+    742.9,
+    848.9
+  ],
+  "warm_total_s": 9.4219,
+  "mean_query_ms": 942.2,
+  "frames_indexed": 240,
+  "ordering_fallbacks": [],
+  "diversity_moves": []
+}

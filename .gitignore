@@ -1,15 +1,23 @@
-# Assessment footage and derived artefacts stay local (see START_HERE.md).
+# Local assessment data, intermediate model inputs and weights
 videos/
 *.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
 *.zip
 index/
+_frames/
 frames/
-reports/frames/
+hf-cache/
+*.bin
+*.safetensors
 __pycache__/
 *.pyc
 .venv/
-hf-cache/
-# Secrets and local environment
 .env
+.env.*
 *.key
-reports/frames/
+*.pem
+repeat-input.json
+repeat-answers.json

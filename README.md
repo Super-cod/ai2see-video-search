@@ -1,234 +1,85 @@
-# Search a video archive using natural language
+# Find the moment
 
-AI2See computer-vision internship, checkpoint 1 ("Find the moment").
+AI2SEE Stage 1 semantic video retrieval. A natural-language question returns one video ID and a timestamp in seconds from the start of that clip. The frame index persists across processes.
 
-Given a folder of silent clips and a JSON list of natural-language queries, the
-system indexes each clip once and returns, for every query, the single frame that
-best shows what was asked: video ID plus timestamp in seconds from the start of
-that clip.
+## Results
 
-Built and run on 26 December 2026. Author: Swayam Kapoor.
+| ID | Requested evidence | Video | Seconds | Cosine |
+|---|---|---|---:|---:|
+| Q01 | Waiting area with rows of benches | V1 | 3.50 | 0.3290 |
+| Q02 | Large white bus in the foreground | V2 | 17.00 | 0.3487 |
+| Q03 | Cyclist between parked cars | V2 | 35.33 | 0.2873 |
+| Q04 | Person seated on the pink bench near windows | V1 | 53.50 | 0.2509 |
+| Q05 | Pedestrian walking left after the bus and bicycle leave | V2 | 54.17 | 0.2460 |
 
-## Results on the supplied checkpoint 1 packet
+[Input questions](queries.json) / [Machine-readable answers](answers.json) / [Visual checks and weak result](notes/stage1-findings.md)
 
-`queries.json` (5 queries) against `videos/V1.mp4` and `videos/V2.mp4`
-(2 x 60 s, 1920x1080, 30 fps):
+![Five retrieved frames with query IDs, clip IDs, timestamps and cosine scores](reports/contact_sheet.jpg)
 
-| id  | query (short)                                   | answer      | score  |
-|-----|-------------------------------------------------|-------------|--------|
-| Q01 | indoor waiting area with several rows of benches | V1 @ 2.67 s | 0.3251 |
-| Q02 | large white bus in the foreground of a parking lot | V2 @ 17.00 s | 0.3502 |
-| Q03 | someone riding a bicycle between parked cars    | V2 @ 35.17 s | 0.2865 |
-| Q04 | person seated on a pink or red bench near a window | V1 @ 41.50 s | 0.2536 |
-| Q05 | pedestrian walking left after the bus and bicycle are gone | V2 @ 54.50 s | 0.2452 |
+## Run
 
-`answers.json` is the machine-readable output; `reports/contact_sheet.jpg` is the
-same five frames with their query id, timestamp and score.
+Use Python 3.11 in a clean virtual environment with FFmpeg and ffprobe on PATH. Install the PyTorch build for your hardware and the remaining dependencies with the command below. The default device is CUDA if available, otherwise CPU. The first run needs network access to cache the public model weights (about 605 MB). The supplied MP4s are local only. Use the directory containing them as the videos argument.
 
-## How it works
-
-```
-index:   videos/*.mp4 --ffmpeg--> JPEG frames --CLIP image tower--> float16 matrix + timestamps
-search:  query text --normalise + temporal parse--> CLIP text tower
-         --> cosine over the saved matrix --> (ordering mask) --> refine +-0.5 s --> answer
+```sh
+python -m pip install -r requirements.txt
+python main.py index --videos videos --out index
+python main.py search --index index --queries queries.json --out answers.json
 ```
 
-**Sampling.** Uniform 2 frames per second, one ffmpeg pass per clip, frames scaled
-to 640 px wide. Timestamps come from ffmpeg's `showinfo` filter on the
-MP4's own timeline. After the `fps` filter, showinfo reports the output slot
-time (0, 0.5, 1.0 s ...), so which source frame fills each slot matters: the
-default `round=near` keeps the last frame before the next slot, which put the
-picture up to 0.233 s after its label on 30 fps footage. Sampling now uses
-`fps=2:round=up`, which keeps the frame at or just before each slot, so a label is
-right to within one source frame (0-33 ms at 30 fps). `tests/test_frames.py`
-checks this on clips whose frame numbers are written into the pixels. 2 fps gives a
-worst-case 0.25 s quantisation error before refinement, which is finer than the
-evidence a reviewer needs, and costs 120 frames per minute of video. 1 fps halves
-that cost but can straddle a short action; 5 fps was not worth 2.5x the indexing
-time for a moment that lasts a second or more.
+Filenames without the final extension become clip IDs. Use unique stems. Input is an array of objects with `id` and `text`. Output preserves input order, with one object containing `id`, `status`, `video_id`, `time_s` and `score`. All Stage 1 questions receive a best-effort `FOUND`. The system does not yet reject absent events.
 
-**Frame preprocessing.** The frame is squashed to the model's square 224x224
-input rather than resized-and-centre-cropped the way the CLIP processor does by
-default. On 16:9 footage the default crop discards the left and right thirds,
-which is exactly where a bus crosses the foreground in a wide parking-lot shot.
-Squashing distorts the aspect ratio slightly and keeps the whole scene.
-
-**Model.** `openai/clip-vit-base-patch32` (ViT-B/32, 512-d joint embedding),
-weights from Hugging Face, run on CPU. It is the smallest standard CLIP and the
-only one that indexes this packet in well under a minute on one CPU core. The
-trade-off is spatial precision: 224x224 over a wide shot makes a bicycle a few
-dozen pixels wide. See "Weak result" below, which measures that cost.
-
-**Index on disk.** `<index>/embeddings.npy` (float16, N x 512),
-`<index>/frames.npz` (timestamp and video row per frame), `<index>/meta.json`
-(model, weights source, sampling parameters, per-video stats, timings). Plain
-arrays, no database and no pickle: 240 frames take 243 KB, and a second process
-loads it and answers queries without touching the videos again. Source paths are
-recorded at index time but only the optional refinement pass reads them, and
-`--videos` overrides them, so the index stays usable after the footage moves.
-
-**Query path.**
-
-1. *Normalise*: drop the instruction verb ("find the ...", "show a ...") so the
-   text reads like a description of a frame. CLIP was trained on captions.
-2. *Temporal parse* (`videoseek/temporal.py`): "after X" / "before X" ordering is
-   extracted with a small rule set. "after" always counts as order; "once" and
-   "before" count only when the anchor is an event ("once the bus leaves",
-   "before the cyclist arrives"), and "following" never does, because "a dog
-   following a man" describes an interaction, not an order. Each anchor ("the bus", "a bicycle") is
-   retrieved first; the subject is then searched only in frames on the correct
-   side of the latest anchor, plus a 2 s margin when the anchor phrase says the
-   object is gone. Without this step, Q05 is answered by a waiting-room frame in
-   the wrong clip, because a single-frame scorer has no notion of order.
-3. *Coarse search*: one matrix product of the text vector against the index.
-   42-108 ms per query for 240 frames.
-4. *Refine*: re-score a +/-0.5 s window around the winner at 6 fps and keep the
-   best frame there, so the reported timestamp is not stuck to the 2 fps grid.
-   0.6-1.3 s per query, the dominant cost of a warm query.
-5. *Diversity pass*: two different questions should not return the same frame.
-   When two queries collide within 2 s, the query that can move most cheaply
-   (smallest relative score loss, capped at 5%) moves to its best free
-   candidate. On this packet Q01 and Q04 both scored the wide waiting-room shot
-   highest; Q01 moves to 2.50 s for a 0.6% loss, while moving Q04 instead would
-   have cost 2.4% and landed on a frame where the pink bench is empty.
-
-**What `score` means.** Frame and query vectors are L2-normalised, so the score
-is their cosine similarity, in [-1, 1], and higher is better. It is a ranking
-score, not a probability or a confidence: the absolute value depends on how the
-query is worded (Q02 tops out at 0.35, Q05 at 0.25) and only comparisons between
-frames of the same query are meaningful. Checkpoint 3 builds a calibrated
-rejection threshold on top of it.
-
-## Running it
-
-```bash
-python -m pip install -r requirements.txt      # torch, transformers, pillow, numpy
-ffmpeg must be on PATH                          # frame extraction
-
-# index every clip in a directory (clip id = filename without extension)
-python main.py index  --videos videos --out index
-
-# answer a queries file against that index
-python main.py search --index index --queries queries.json --out answers.json --videos videos
-
-# regression tests (no model download needed; the timestamp test needs ffmpeg)
-python -m unittest discover -s tests
-
-# optional: render the contact sheet
-python main.py report --index index --answers answers.json --out reports/contact_sheet.jpg \
-                      --videos videos --queries queries.json
+```sh
+python main.py report --index index --answers answers.json --queries queries.json --out reports/contact_sheet.jpg
 ```
 
-`--videos` on `search` is only needed for the sub-frame refinement pass; without
-it the coarse answer is still returned (with a warning on stderr). Other flags:
-`--fps`, `--width`, `--model`, `--device`, `--no-refine`, `--refine-fps`,
-`--window`, `--no-diversify`, `--stats-out`. Model weights are cached by
-Hugging Face; set `HF_HOME` to keep them somewhere specific.
+The saved index records local source paths. If footage moves, add `--videos NEW_DIRECTORY` to search or report. Without accessible clips, search warns and uses the saved coarse results. Use `--no-refine` to request this explicitly. Rendering the contact sheet requires the clips. Keep index files, original videos and model caches out of Git.
 
-Output format is exactly one object per input query:
+## Design
 
-```json
-[{"id": "Q01", "status": "FOUND", "video_id": "V1", "time_s": 2.67, "score": 0.3251}]
+1. **Sample once.** FFmpeg emits two frames per second at 640 px wide. The 0.5 s spacing costs 120 encodings per minute and gives several chances to catch actions lasting a few seconds. Very short events can fall between samples. The filter uses `fps=2:round=up` with `showinfo` so that the picture at a grid point is the source frame at or just before it on the supplied 30 fps footage. Pixel-encoded test clips check the timestamp behavior.
+2. **Store the scene.** Resize the entire frame to 224 by 224. This distorts shapes but retains the edges where vehicles enter. Center cropping a 16:9 image loses about 22% from each side. Save normalized CLIP vectors in float16 in `embeddings.npy`, times and video rows in `frames.npz`, and model, sampling and clip information in `meta.json`. Temporary JPEGs are discarded.
+3. **Rank independently.** Remove leading request words and encode the description alone, as a photo caption and as a surveillance caption. Normalize each text vector, average and normalize again. On reload the image vectors are renormalized in float32. Their dot products with the query give cosine similarity in [-1, 1]. Larger values indicate a stronger relative match for this query. Scores are uncalibrated and cannot be read as probabilities. Two questions can share a frame. The optional `--diversify` heuristic changes this behavior and was off for the reported results.
+4. **Handle simple order.** For a recognized before/after clause, find each anchor's peak in each clip. Choose the feasible clip with the highest mean anchor peak. Restrict the subject search to at least two seconds after the latest peak or before the earliest. If no clip has a feasible frame, warn and search the best anchor clip without the time constraint. The returned score measures the subject. A peak is only a proxy for an event boundary. The rules do not track objects, infer direction or reliably handle nested events.
+5. **Refine locally.** Reuse the text vector to score a one-second window around the winner at 6 fps. Keep an improvement only within the active time constraint. Only this small window needs the source video during search. Report seconds rounded to two decimals.
+
+## Measured performance
+
+Tested on Windows with an NVIDIA GeForce RTX 3050 Laptop GPU, Python 3.11.9, PyTorch 2.11.0+cu128, Transformers 4.57.6 and FFmpeg 9.1. The default model and processor use [openai/clip-vit-base-patch32 at revision 3d74acf](https://huggingface.co/openai/clip-vit-base-patch32/tree/3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268). The full revision is recorded in [index statistics](reports/index_stats.json).
+
+| Measurement | Result |
+|---|---:|
+| Inputs | 2 clips, each 60 s at 1920 x 1080, 30 fps |
+| Frames indexed | 240 total, 120 per clip |
+| Saved index size, all three files | 247,946 bytes |
+| Index build including cached model load | 19.63 s |
+| Model load within index build | 13.38 s |
+| Fresh search process model load | 20.82 s |
+| Five questions after loading, including first inference | 4.8118 s |
+| Warm scoring and refinement, mean of five repeats | 897.9 ms/query |
+
+Index timing runs from model initialization through writing both arrays. It excludes downloading weights, interpreter startup and the final metadata write. The shared [index report](reports/index_stats.json) omits local file paths. Actual index size varies with path lengths. The [search timer](reports/run_stats.json) starts after loading the index, queries and model and ends before writing the output JSON.
+
+For the warm measurement, the same questions appear twice in one batch with distinct IDs. Average the sum of coarse and refinement time for each of the last five entries in [repeat statistics](reports/repeat_stats.json). This excludes first-use GPU initialization and small bookkeeping costs. The repeated answers matched the original run. These measurements describe this machine and packet.
+
+## Verification
+
+```sh
+python -m unittest discover -s tests -v
+python main.py search --index index --queries queries.json --out answers.json --stats-out reports/run_stats.json
+python experiments/tiles_probe.py --video videos/V2.mp4 --start 26 --end 40 --query "someone riding a bicycle between parked cars" --out reports/tiles_probe.json
 ```
 
-`status` is always `FOUND` in this checkpoint; checkpoint 3 adds `NOT_FOUND` with
-a calibrated rejection rule.
+The tests use controlled vectors and synthetic clips. An additional search against a relocated copy of the real index with missing sources returned the same five clip IDs, without rebuilding the index. Run the following to reproduce the warm measurement with temporary input and output files.
 
-## Measured on this machine
-
-One CPU core, 2 GB RAM, no GPU (`torch 2.14.1+cpu`, `transformers 5.20.2`,
-`python 3.10`).
-
-| quantity                     | value |
-|------------------------------|-------|
-| videos / frames indexed      | 2 clips / 240 frames (2 fps, 640 px) |
-| frame extraction             | 7.8 s + 5.6 s |
-| embedding                    | 8.5 s + 8.0 s (120 frames each) |
-| total index time (one pass)  | 32.5 s |
-| index size on disk           | 243 KB (float16, 512-d) |
-| model load (warm start)      | 2.4-2.6 s |
-| warm coarse query            | 42-108 ms |
-| warm query incl. refinement  | 0.6-1.3 s |
-| all 5 queries, model loaded  | 4.8 s |
-
-Full numbers: `reports/run_stats.json` and `index/meta.json`.
-
-## Weak result, and what it tells us
-
-Q03 ("someone riding a bicycle between parked cars") is the weakest answer: the
-returned frame does contain the cyclist, but the bicycle is a small object and
-the confidence is the second-lowest of the five.
-
-Hypothesis: the bicycle occupies a few dozen pixels in a 1920x1080 frame, and the
-image tower sees the whole frame squashed to 224x224, so the cyclist's signal is
-averaged away by the parking lot around it. Testable prediction: if that is the
-cause, scoring 2x2 crops of the same frames (each crop covering a quarter of the
-scene at full 224x224 resolution) should rank the frames that actually contain
-the cyclist above the ones that do not, with no change to the model.
-
-`experiments/tiles_probe.py` runs exactly that test on V2 between 26 s and 40 s
-(output in `reports/tiles_probe.json`):
-
-| time | full frame | 2x2 tiles (max) |
-|------|-----------|-----------------|
-| 29 s | 0.236 | 0.297 |
-| 31 s | 0.262 | **0.357** |
-| 32 s | 0.264 | 0.356 |
-| 33 s | 0.260 | 0.357 |
-| 35 s | **0.283** | 0.343 |
-| 37 s | 0.245 | 0.317 |
-| 39 s | 0.229 | 0.297 |
-
-The prediction holds. Tiled scoring peaks at 31-33 s, where the cyclist is
-actually among the parked cars; the full-frame score peaks at 35 s, when the
-cyclist is already leaving the scene. So the failure is spatial resolution, not
-the query wording or the sampling rate.
-
-Decision for this checkpoint: keep the full-frame baseline here (this is the
-baseline checkpoint, and the answer it gives is still a frame where the cyclist is
-visible) and carry tiled scoring into checkpoint 2, where the task is exactly
-small objects and interactions. The probe already produces the numbers that
-change needs.
-
-## Limitations
-
-- Single global embedding per frame: no object detection, no region-level
-  matching, no tracking. Stage 2 addresses this.
-- The temporal parser handles one ordering clause with simple anchors. It does
-  not handle "while", nested clauses, counts, or negation; queries it cannot
-  parse fall back to plain semantic search. Stage 3 and 4 extend it.
-- Scores are uncalibrated across queries, so a fixed threshold would not work
-  yet.
-- The diversity pass is a heuristic: it trades a little ranking accuracy for the
-  assumption that two questions about different evidence should not return the
-  same frame. `--no-diversify` turns it off.
-- Frame-level answers are quantised by the sampling grid before refinement and by
-  the refinement grid (+/-0.5 s at 6 fps) after it.
-
-## Data and credits
-
-The two clips are excerpts from the MEVA dataset (Kitware / IARPA), CC BY 4.0,
-trimmed and transcoded by AI2See for this exercise. Attribution and source
-timestamps are in `CREDIT.txt`. The footage itself is not in this repository.
-
-Model: Radford et al., *Learning Transferable Visual Models From Natural Language
-Supervision* (2021), weights via Hugging Face `openai/clip-vit-base-patch32`.
-Frame extraction uses ffmpeg. No other third-party code is vendored.
-
-## Repository layout
-
+```sh
+python -c "import json; q=json.load(open('queries.json')); json.dump([dict(x,id='warmup-'+str(x['id'])) for x in q]+q,open('repeat-input.json','w'))"
+python main.py search --index index --queries repeat-input.json --out repeat-answers.json --stats-out reports/repeat_stats.json
 ```
-main.py                    CLI: index / search / report
-videoseek/frames.py        ffmpeg frame sampling with measured timestamps
-videoseek/embed.py         CLIP image and text encoders, prompt ensembling
-videoseek/index.py         index build, persistence, read-only loader
-videoseek/query.py         normalise -> temporal parse -> coarse -> refine -> diversity
-videoseek/temporal.py      "after X" / "before X" constraint extraction
-videoseek/report.py        contact sheet renderer
-experiments/tiles_probe.py the small-object experiment above
-notes/                     research notes (checkpoint 0) and per-checkpoint findings
-reports/                   contact sheet, run statistics, experiment output
-answers.json               checkpoint 1 answers
-AGENT_LOG.md               instruction -> check -> decision log
-CHANGELOG.md               what changed after the first submission
-```
+
+**Weak case.** The bicycle occupies little of a wide frame. In a 14-frame check of V2, a full-frame ranking placed a near-edge view at 38 s second. Four overlapping tiles moved a clearer view at 34 s to first place. Both methods found a valid first frame. The [inspection notes](notes/stage1-findings.md) explain the test, the manual criterion and why this small experiment does not establish a general improvement.
+
+## Credits
+
+The clips are AI2SEE excerpts from MEVA, Kitware and IARPA, CC BY 4.0. See [source and attribution details](CREDIT.txt). The contact sheet shows resized frames with captions. CLIP is described by Radford et al. in [Learning Transferable Visual Models From Natural Language Supervision](https://proceedings.mlr.press/v139/radford21a.html). The implementation uses Hugging Face Transformers, PyTorch, NumPy, Pillow and FFmpeg.
+
+[Agent verification log](AGENT_LOG.md) / [Changelog](CHANGELOG.md)

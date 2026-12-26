@@ -4,8 +4,8 @@ Scoring: every frame vector and every query vector is L2-normalised, so their do
 product is a cosine similarity in [-1, 1].  The reported `score` is that cosine
 for the frame we return (after refinement, if it ran).  It is a ranking score, not
 a probability: absolute values depend on the query wording, and only comparisons
-between frames for the same query are meaningful.  Stage 3 builds a calibrated
-rejection threshold on top of it.
+between frames for the same query are meaningful.  Stage 1 has no rejection
+threshold.
 
 Three steps per query:
   1. parse    - normalise the wording and pull out any "after X" / "before X"
@@ -52,7 +52,7 @@ class Hit:
 
 def load_queries(path: str) -> List[Dict]:
     import json
-    with open(path) as fh:
+    with open(path, encoding="utf-8-sig") as fh:
         queries = json.load(fh)
     if not isinstance(queries, list):
         raise SystemExit("queries file must be a JSON array of {id, text}")
@@ -63,52 +63,55 @@ def load_queries(path: str) -> List[Dict]:
 
 
 def _anchor_constraint(index: IndexReader, embedder: ClipEmbedder, constraint):
-    """Retrieve each anchor phrase and build the allowed-frame mask."""
-    found = []
-    for phrase in constraint.anchors:
-        vec = embedder.embed_text(phrase)
-        sims = index.embeddings @ vec
-        j = int(np.argmax(sims))
-        found.append({
-            "anchor": phrase,
-            "video_id": index.video_ids[int(index.video_idx[j])],
-            "time_s": round(float(index.times[j]), 2),
-            "score": round(float(sims[j]), 4),
-        })
+    """Score all anchors per clip. Never compare times from separate videos."""
+    phrases = constraint.anchors
+    scores = np.stack([index.embeddings @ embedder.embed_text(p) for p in phrases])
+    after = constraint.kind == "after"
+    candidates = []
+    for vi, video_id in enumerate(index.video_ids):
+        rows = np.flatnonzero(index.video_idx == vi)
+        if not rows.size:
+            continue
+        best = rows[np.argmax(scores[:, rows], axis=1)]
+        peaks = scores[np.arange(len(phrases)), best]
+        # A viable clip needs time on the requested side of every anchor.
+        boundary = int(np.argmax(index.times[best]) if after else np.argmin(index.times[best]))
+        pivot = float(index.times[best[boundary]])
+        delta = index.times[rows] - pivot if after else pivot - index.times[rows]
+        valid = rows[delta >= constraint.margin_s]
+        candidates.append((bool(valid.size), float(peaks.mean()), video_id,
+                           best, peaks, boundary, valid, rows))
 
-    pick = max(found, key=lambda a: a["time_s"]) if constraint.kind == "after" else min(found, key=lambda a: a["time_s"])
-    video_id = pick["video_id"]
-    in_video = index.video_idx == index.video_ids.index(video_id)
-    if constraint.kind == "after":
-        mask = in_video & (index.times >= pick["time_s"] + constraint.margin_s)
-    else:
-        mask = in_video & (index.times <= pick["time_s"] - constraint.margin_s)
-    if not mask.any():
-        print(f"[warn] ordering constraint left no frames in {video_id}; falling back to the whole clip", file=sys.stderr)
-        mask = in_video
+    feasible, _, video_id, best, peaks, boundary, valid, rows = max(
+        candidates, key=lambda c: c[:2]
+    )
+    found = [
+        {"anchor": phrase, "video_id": video_id, "time_s": float(index.times[j]),
+         "score": round(float(score), 4)}
+        for phrase, j, score in zip(phrases, best, peaks)
+    ]
+    pick = found[boundary]
+    mask = np.zeros(len(index.times), dtype=bool)
+    fallback = not feasible
+    if fallback:
+        print(f"[warn] no clip satisfies the time margin, using all of {video_id}", file=sys.stderr)
+    mask[valid if feasible else rows] = True
     return mask, {
         "kind": constraint.kind,
         "anchors": found,
         "chosen_anchor": pick,
         "margin_s": constraint.margin_s,
+        "fallback": fallback,
         "allowed_frames": int(mask.sum()),
         "notes": constraint.notes,
     }
 
 
 def diversify(hits: List[Hit], min_sep_s: float = 2.0, tolerance: float = 0.05) -> None:
-    """Stop two different questions from returning the same frame.
+    """Optional batch experiment. Move the cheapest near-duplicate within tolerance.
 
-    Two queries can land on the same frame when the ranking cannot separate them:
-    Q01 ("rows of benches") and Q04 ("person on a pink bench") both scored the wide
-    waiting-room shot highest.  Returning one frame for two different questions is
-    wrong for at least one of them, so for each collision the query that can move
-    most cheaply is moved to its best candidate that is at least `min_sep_s` away
-    from every other answer, provided that costs at most `tolerance` (5%) of its
-    own score.  "Most cheaply" is the smallest relative score loss, so the frame
-    stays with the query that needs it most rather than with the query that merely
-    scored higher.  Collisions that cannot be separated inside the tolerance are
-    left alone and reported in the run statistics.
+    Different questions can share the same visual evidence. Independent ranking
+    is the default, so a query's result does not depend on other questions.
     """
 
     def distance_free(candidate: Dict, owner: Hit) -> bool:
@@ -158,9 +161,9 @@ def diversify(hits: List[Hit], min_sep_s: float = 2.0, tolerance: float = 0.05) 
         mover.moved_by_diversity = True
 
 
-def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
+def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
            refine: bool = True, refine_fps: float = 6.0, window_s: float = 0.5,
-           videos_dir: Optional[str] = None, diversify_results: bool = True,
+           videos_dir: Optional[str] = None, diversify_results: bool = False,
            model_id: Optional[str] = None,
            cache_dir: Optional[str] = None, device: Optional[str] = None,
            verbose: bool = True) -> Dict:
@@ -169,22 +172,25 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
     index = IndexReader(index_dir)
     queries = load_queries(queries_path)
 
-    t_start = time.time()
+    t_start = time.perf_counter()
     embedder = ClipEmbedder(model_id=model_id or index.meta["model"]["image_text_model"],
                             device=device, cache_dir=cache_dir)
-    model_load_s = time.time() - t_start
+    model_load_s = time.perf_counter() - t_start
 
     answers: List[Dict] = []
     hits: List[Hit] = []
     coarse_times: List[float] = []
     refine_times: List[float] = []
 
+    subject_vectors = []
+    warm_start = time.perf_counter()
     for q in queries:
-        t0 = time.time()
+        t0 = time.perf_counter()
         constraint = parse_temporal(q["text"])
         subject_text = constraint.subject if constraint else normalise_query(q["text"])
 
         qvec = embedder.embed_text(subject_text)
+        subject_vectors.append(qvec)
         sims = index.embeddings @ qvec
 
         mask = np.ones(len(index), dtype=bool)
@@ -193,15 +199,15 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
             mask, diag = _anchor_constraint(index, embedder, constraint)
 
         masked = np.where(mask, sims, -np.inf)
-        order = np.argsort(-masked)
-        coarse_times.append(time.time() - t0)
+        order = np.argsort(-masked, kind="stable") if diversify_results else [int(np.argmax(masked))]
+        coarse_times.append(time.perf_counter() - t0)
 
         best = int(order[0])
         hits.append(Hit(
             query_id=q["id"], text=q["text"], subject_text=subject_text,
             video_id=index.video_ids[int(index.video_idx[best])],
-            time_s=round(float(index.times[best]), 2),
-            score=round(float(sims[best]), 4),
+            time_s=float(index.times[best]),
+            score=float(sims[best]),
             constraint=diag,
             candidates=[
                 {
@@ -209,20 +215,19 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
                     "time_s": round(float(index.times[i]), 2),
                     "score": round(float(sims[i]), 4),
                 }
-                for i in order[:50] if np.isfinite(masked[i])
+                for i in order[:top_k] if np.isfinite(masked[i])
             ],
         ))
 
     if diversify_results:
         diversify(hits)
 
-    for q, hit in zip(queries, hits):
-        qvec = embedder.embed_text(hit.subject_text)
+    for q, hit, qvec in zip(queries, hits, subject_vectors):
         best_score, best_time, best_video = hit.score, hit.time_s, hit.video_id
         refined = False
         video_path = index.video_path(best_video, videos_dir)
         if refine and video_path:
-            t1 = time.time()
+            t1 = time.perf_counter()
             with tempfile.TemporaryDirectory() as tmp:
                 paths, times = frames_in_window(
                     video_path,
@@ -232,6 +237,15 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
                     out_dir=tmp,
                     width=index.meta["sampling"]["frame_width_px"],
                 )
+                if hit.constraint and not hit.constraint["fallback"]:
+                    # A window around a valid coarse frame can cross the boundary.
+                    anchor = hit.constraint["chosen_anchor"]["time_s"]
+                    margin = hit.constraint["margin_s"]
+                    after = hit.constraint["kind"] == "after"
+                    keep = [(p, t) for p, t in zip(paths, times)
+                            if (t >= anchor + margin if after else t <= anchor - margin)]
+                    paths = [p for p, _ in keep]
+                    times = [t for _, t in keep]
                 if paths:
                     vectors = embedder.embed_image_paths(paths)
                     local = vectors @ qvec
@@ -240,7 +254,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
                         best_score = float(local[j])
                         best_time = float(times[j])
                         refined = True
-            refine_times.append(time.time() - t1)
+            refine_times.append(time.perf_counter() - t1)
         elif refine:
             print(f"[warn] {q['id']}: source video for {best_video} not found, skipping refinement", file=sys.stderr)
 
@@ -257,12 +271,13 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
         if verbose:
             extra = ""
             if hit.constraint:
-                extra = f"  [after {hit.constraint['chosen_anchor']['anchor']} @ {hit.constraint['chosen_anchor']['time_s']}s]"
+                extra = f"  [{hit.constraint['kind']} {hit.constraint['chosen_anchor']['anchor']} @ {hit.constraint['chosen_anchor']['time_s']}s]"
             print(f"{q['id']}: {best_video} @ {hit.time_s:6.2f}s  score {hit.score:.4f}"
                   f"{' (refined)' if refined else ''}{extra}", flush=True)
             if hit.moved_by_diversity:
                 print(f"      diversity: {hit.diversity_note}", flush=True)
 
+    warm_total_s = time.perf_counter() - warm_start
     with open(out_path, "w") as fh:
         json.dump(answers, fh, indent=2)
 
@@ -271,8 +286,10 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 5,
         "queries": len(queries),
         "coarse_query_ms": [round(t * 1000, 1) for t in coarse_times],
         "refine_query_ms": [round(t * 1000, 1) for t in refine_times],
-        "warm_total_s": round(sum(coarse_times) + sum(refine_times), 2),
+        "warm_total_s": round(warm_total_s, 4),
+        "mean_query_ms": round(warm_total_s * 1000 / len(queries), 1) if queries else None,
         "frames_indexed": len(index),
+        "ordering_fallbacks": [h.query_id for h in hits if h.constraint and h.constraint["fallback"]],
         "diversity_moves": [
             {"id": h.query_id, "note": h.diversity_note} for h in hits if h.moved_by_diversity
         ],

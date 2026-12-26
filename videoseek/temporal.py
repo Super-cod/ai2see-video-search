@@ -17,9 +17,8 @@ What is supported (deliberately narrow, and reported honestly in the run log):
     treated as "the object is no longer present", implemented as a safety margin
     after the anchor's best frame (see ANCHOR_MARGIN_S)
 
-Anything else (nested clauses, "while", "during", counting) is left alone and the
-query is answered by plain semantic search, with a note in the diagnostics.
-Stage 4 replaces this with a fuller event-graph treatment.
+An unmatched query uses plain semantic search. Nested clauses, "while",
+"during" and counting have no explicit support and may be misinterpreted.
 """
 
 from __future__ import annotations
@@ -87,12 +86,15 @@ def parse_temporal(text: str) -> Optional[TemporalConstraint]:
         anchor_text = m.group("anchor").strip(" .")
         notes = []
         lowered = anchor_text.lower()
+        # "stop" is also a noun in a location such as "a bus stop".
+        if m.group("word").lower() in _EVENT_WORDS and lowered.endswith("bus stop"):
+            continue
         if m.group("word").lower() in _EVENT_WORDS and not any(
-            lowered.endswith(suf) for suf in _STATE_SUFFIXES + _EVENT_SUFFIXES
+            lowered.endswith(" " + suf) for suf in _STATE_SUFFIXES + _EVENT_SUFFIXES
         ):
             continue
         for suffix in _STATE_SUFFIXES:
-            if lowered.endswith(suffix):
+            if lowered.endswith(" " + suffix):
                 anchor_text = anchor_text[: -len(suffix)].strip(" ,")
                 notes.append(f"read '{suffix}' as 'the anchor is no longer present' -> +{ANCHOR_MARGIN_S}s margin")
                 break
