@@ -1,0 +1,182 @@
+{
+  "archive_check": [
+    {
+      "id": "Q14",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [
+        "subject_stronger_elsewhere"
+      ],
+      "visual": 0.3233,
+      "subject": "cyclist",
+      "subject_local": 0.24693,
+      "subject_gap": 0.02069,
+      "text": "Show a cyclist riding across the wooden floor of the gym.",
+      "mode": "scene",
+      "status": "NOT_FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "Q14",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [],
+      "visual": 0.3233,
+      "subject": "cyclist",
+      "subject_local": 0.24693,
+      "subject_gap": 0.00533,
+      "text": "Show a cyclist riding across the wooden floor of the gym.",
+      "mode": "scene",
+      "status": "FOUND",
+      "clips": [
+        "V1",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "Q14",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [],
+      "visual": 0.3233,
+      "subject": "cyclist",
+      "subject_local": 0.24693,
+      "subject_gap": 0.0,
+      "text": "Show a cyclist riding across the wooden floor of the gym.",
+      "mode": "scene",
+      "status": "FOUND",
+      "clips": [
+        "V3"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "id": "P1",
+      "candidate": "V1",
+      "grid_s": 59.5,
+      "reasons": [],
+      "visual": 0.31452,
+      "subject": "dog",
+      "subject_local": 0.28313,
+      "subject_gap": 0.00415,
+      "text": "Find a dog in the waiting room.",
+      "mode": "scene",
+      "status": "FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "P2",
+      "candidate": "V2",
+      "grid_s": 35.0,
+      "reasons": [],
+      "visual": 0.30887,
+      "subject": "motorcycle",
+      "subject_local": 0.27751,
+      "subject_gap": 0.0,
+      "text": "Find a motorcycle in the parking lot.",
+      "mode": "scene",
+      "status": "FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "P3",
+      "candidate": "V3",
+      "grid_s": 8.5,
+      "reasons": [],
+      "visual": 0.35802,
+      "subject": "volleyball net",
+      "subject_local": 0.33284,
+      "subject_gap": 0.00456,
+      "text": "Find a volleyball net in the gym.",
+      "mode": "scene",
+      "status": "FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "P4",
+      "candidate": "V2",
+      "grid_s": 58.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.30331,
+      "subject": "blue suv",
+      "subject_local": 0.2839,
+      "subject_gap": 0.0,
+      "requested_color": "blue",
+      "best_color": "orange",
+      "color_gap": 0.02558,
+      "text": "Find the blue SUV in the parking lot.",
+      "mode": "scene",
+      "status": "NOT_FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "P5",
+      "candidate": "V3",
+      "grid_s": 12.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.34,
+      "subject": "red bleachers",
+      "subject_local": 0.30223,
+      "subject_gap": 0.0,
+      "requested_color": "red",
+      "best_color": "white",
+      "color_gap": 0.02596,
+      "text": "Find the red bleachers in the gym.",
+      "mode": "scene",
+      "status": "NOT_FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    {
+      "id": "P6",
+      "candidate": "V1",
+      "grid_s": 57.5,
+      "reasons": [],
+      "visual": 0.31901,
+      "text": "Find a person standing next to a dog in the waiting room.",
+      "mode": "stand",
+      "status": "FOUND",
+      "clips": [
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    }
+  ]
+}

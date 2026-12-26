@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26 - Stage 3
+
+- Saved the frozen 20-query baseline and defined a separate evaluation split.
+- Added visual support, foreground agreement, color checks and rejection of impossible temporal constraints. Rejections skip refinement and have no video, timestamp or score.
+- Added mixed-result contact sheets, schema tests, visual error analysis and a scorer that separates classification from localization. Archived the original Stage 2 queries and answers for its evaluation tools.
+
 ## 2026-12-26 - Stage 2 wording and cue review
 
 - Expanded action matching and filtered common noun uses of stand. Kept the index format and original CLIP query text unchanged.

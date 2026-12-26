@@ -49,8 +49,12 @@ def build_contact_sheet(index_dir: str, answers_path: str, out_path: str,
             col, row = i % COLS, i // COLS
             x0 = col * CELL_W
             y0 = row * (CELL_H + CAPTION_H)
-            path = index.video_path(ans["video_id"], videos_dir)
-            if path:
+            rejected = ans["status"] == "NOT_FOUND"
+            path = None if rejected else index.video_path(ans["video_id"], videos_dir)
+            if rejected:
+                draw.text((x0 + 20, y0 + 115), "No matching evidence", font=title_font,
+                          fill=(253, 195, 123))
+            elif path:
                 thumb_path = os.path.join(tmp, f"{i}.jpg")
                 frame_at(path, float(ans["time_s"]), thumb_path, width=CELL_W)
                 thumb = Image.open(thumb_path).convert("RGB")
@@ -60,7 +64,8 @@ def build_contact_sheet(index_dir: str, answers_path: str, out_path: str,
                 draw.text((x0 + 10, y0 + 10), f"frame unavailable for {ans['video_id']}", font=small_font,
                           fill=(255, 120, 120))
 
-            caption = f"{ans['id']}  |  {ans['video_id']}  |  {ans['time_s']:.2f}s  |  score {ans['score']:.3f}"
+            caption = (f"{ans['id']}  |  NOT_FOUND" if rejected else
+                       f"{ans['id']}  |  {ans['video_id']}  |  {ans['time_s']:.2f}s  |  score {ans['score']:.3f}")
             draw.rectangle([x0, y0 + CELL_H, x0 + CELL_W, y0 + CELL_H + CAPTION_H], fill=(38, 38, 44))
             draw.text((x0 + 8, y0 + CELL_H + 4), caption, font=title_font, fill=(240, 240, 240))
             if ans["id"] in texts:

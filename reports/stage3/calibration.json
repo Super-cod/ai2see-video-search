@@ -1,0 +1,125 @@
+{
+  "model_load_s": 27.47,
+  "queries": 8,
+  "decisions": [
+    {
+      "id": "Q02",
+      "candidate": "V2",
+      "grid_s": 19.5,
+      "reasons": [],
+      "visual": 0.34784,
+      "subject": "large white bus",
+      "subject_local": 0.31878,
+      "subject_gap": 0.0,
+      "requested_color": "white",
+      "best_color": "white",
+      "color_gap": 0.0
+    },
+    {
+      "id": "Q03",
+      "candidate": "V2",
+      "grid_s": 35.0,
+      "reasons": [],
+      "visual": 0.29417
+    },
+    {
+      "id": "Q04",
+      "candidate": "V1",
+      "grid_s": 32.0,
+      "reasons": [],
+      "visual": 0.26578
+    },
+    {
+      "id": "Q07",
+      "candidate": "V2",
+      "grid_s": 11.0,
+      "reasons": [],
+      "visual": 0.29795,
+      "subject": "small red fire hydrant",
+      "subject_local": 0.28294,
+      "subject_gap": 4e-05,
+      "requested_color": "red",
+      "best_color": "orange",
+      "color_gap": 0.00729
+    },
+    {
+      "id": "Q11",
+      "candidate": "V4",
+      "grid_s": 30.0,
+      "reasons": [],
+      "visual": 0.25974
+    },
+    {
+      "id": "Q14",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [
+        "subject_stronger_elsewhere"
+      ],
+      "visual": 0.3233,
+      "subject": "cyclist",
+      "subject_local": 0.24693,
+      "subject_gap": 0.02069
+    },
+    {
+      "id": "Q15",
+      "candidate": "V1",
+      "grid_s": 8.5,
+      "reasons": [],
+      "visual": 0.29405,
+      "subject": "small freestanding sign",
+      "subject_local": 0.2564,
+      "subject_gap": 0.00841
+    },
+    {
+      "id": "Q16",
+      "candidate": "V2",
+      "grid_s": 57.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.29528,
+      "subject": "bright yellow school bus",
+      "subject_local": 0.27557,
+      "subject_gap": 0.00387,
+      "requested_color": "yellow",
+      "best_color": "orange",
+      "color_gap": 0.01837
+    }
+  ],
+  "modes": [
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "bend",
+    "scene",
+    "scene",
+    "scene"
+  ],
+  "coarse_query_ms": [
+    906.8,
+    32.3,
+    39.3,
+    471.5,
+    35.5,
+    82.1,
+    73.7,
+    465.0
+  ],
+  "refine_query_ms": [
+    1206.8,
+    780.6,
+    988.5,
+    954.4,
+    0.0,
+    0.0,
+    1263.2,
+    0.0
+  ],
+  "warm_total_s": 7.3023,
+  "mean_query_ms": 912.8,
+  "frames_indexed": 480,
+  "ordering_fallbacks": [],
+  "diversity_moves": []
+}

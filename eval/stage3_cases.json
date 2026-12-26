@@ -1,0 +1,74 @@
+{
+  "calibration": [
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q07",
+    "Q11",
+    "Q14",
+    "Q15",
+    "Q16"
+  ],
+  "additional": [
+    {
+      "id": "Q14",
+      "status": "NOT_FOUND",
+      "criterion": "The cyclist is outdoors in V2. The wooden gym floor in V3 has no rider."
+    },
+    {
+      "id": "Q15",
+      "status": "FOUND",
+      "video_id": "V1",
+      "ranges_s": [
+        [
+          0,
+          59.99
+        ]
+      ],
+      "criterion": "Small rectangular sign on a thin pole at the far left against the pale wall."
+    },
+    {
+      "id": "Q16",
+      "status": "NOT_FOUND",
+      "criterion": "The bus in the parking lot is white with dark stripes. No yellow school bus passes."
+    },
+    {
+      "id": "Q17",
+      "status": "FOUND",
+      "video_id": "V1",
+      "ranges_s": [
+        [
+          0,
+          0.5
+        ],
+        [
+          2,
+          59.99
+        ]
+      ],
+      "criterion": "The tan handbag sits beside the person in a light top on the center-right black bench. A passerby obscures it briefly near 1 s."
+    },
+    {
+      "id": "Q18",
+      "status": "NOT_FOUND",
+      "criterion": "The V4 locker hallway has no visible bright yellow motorcycle helmet."
+    },
+    {
+      "id": "Q19",
+      "status": "FOUND",
+      "video_id": "V4",
+      "ranges_s": [
+        [
+          51,
+          52
+        ]
+      ],
+      "criterion": "The customer in sunglasses extends a hand across the table toward the seller. Their hands meet around 51.5 s. Earlier browsing or lifting a drink is insufficient."
+    },
+    {
+      "id": "Q20",
+      "status": "NOT_FOUND",
+      "criterion": "The pink bench in V1 has no red bicycle beside it. The rider in V2 is in another setting."
+    }
+  ]
+}

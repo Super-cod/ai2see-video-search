@@ -1,3 +1,15 @@
+# Stage 3 agent log
+
+| Task | Verification | Decision |
+|---|---|---|
+| Preserve the previous system. | Ran ec904de with all four videos and 20 questions. Compared the first 13 predictions with the Stage 2 submission. | Saved the full baseline and split in 503ad88 before editing the retriever. |
+| Investigate plausible false matches. | Inspected the gym, waiting room, lot and corridor. The absent cyclist scored higher than a real seated person. Checked foreground and color prompts on eight calibration queries. | Keep ranking weights fixed. Check visual evidence before refinement and emit only ID and status on rejection. |
+| Protect the evaluation split. | Reviewed frames at multiple times, including the brief exchange near 51.5 s. Added synthetic tests for conflicting subjects, alternate colors, impossible order, schema and rejected thumbnails. | Committed labels, calibration statistics and rule in 5a78427 before scoring the 12 other questions. |
+| Check errors and wording. | Rejected four absent requests, lost Q08, and retained the Q19 localization error. A second run of seven alternative descriptions reproduced the first run of those descriptions. | Report all outcomes and the 4/7 stress test separately. Kept the frozen thresholds. |
+| Check the external review. | Reconstructed five examples, added one action variant and repeated Q14 on three clip collections. Checked the candidate frames. All nine probes repeated identically. | Attribute the 32-query totals to the reviewer, report the local probe separately and retain the frozen retrieval rule. |
+
+AI assistance covered implementation, research, visual review, test generation, local evaluation and writing. The judgments are provisional. See [the report](notes/stage3-findings.md) for the split and limitations.
+
 # Stage 2 agent log
 
 | Instruction | Verification | Decision |

@@ -1,86 +1,48 @@
-# Find the moment / Stage 2
+# Find the moment / Stage 3
 
-**Stage 2 branch** [`stage2/details`](https://github.com/Super-cod/ai2see-video-search/tree/stage2/details) · **Frozen retrieval code** [`99514e496130cca221e40457572406483b154a71`](https://github.com/Super-cod/ai2see-video-search/commit/99514e496130cca221e40457572406483b154a71)
+Search four video clips with a natural-language question. The system returns a clip and timestamp when the evidence passes a check. Otherwise it returns `{"id":"demo","status":"NOT_FOUND"}`.
 
-This report adds an evaluation of that frozen code. For the full snapshot including the report, use `git rev-parse HEAD` on the updated Stage 2 branch.
+**The frozen baseline produced 15 correct answers out of 20. Stage 3 produced 18.** It removed all four false matches for absent requests and lost one valid result, the gym drink dispensers. Both versions chose the wrong clip for the snack-table exchange.
 
-Search four silent clips with natural-language questions. The command line returns one video ID, timestamp and ranking score per question.
+**Rejection generalizes poorly.** Two of the four absent requests were used for calibration. A separate reviewer reported only 3 correct rejections among 16 additional absent requests. I reproduced false matches for a dog, a motorcycle and a volleyball net using reconstructed prompts. Even the cyclist decision changed when I removed another clip. [Review results and reproduction steps](notes/stage3-findings.md#additional-rejection-checks) · [Six failure frames](reports/stage3/review-frames.jpg)
 
-**Result on the supplied development set.** The frozen baseline returned a frame inside the reviewed window for 9 of 13 questions. Stage 2 returned 13 of 13. All four changes from miss to hit were interactions. The four small-object queries already passed on the global baseline. The windows were selected after inspecting the baseline, and I used the same clips to develop the rules. This is a regression check on one packet, not a held-out accuracy estimate.
+| Local evaluation | Queries | Baseline correct | Stage 3 correct | False matches removed | Valid hits lost |
+|---|---:|---:|---:|---:|---:|
+| Calibration | 8 | 6 | 8 | 2 | 0 |
+| Separate evaluation | 12 | 9 | 10 | 2 | 1 |
+| All | 20 | 15 | 18 | 4 | 1 |
 
-**Sensitivity to wording.** On 24 variants used during rule development, window hits rose from 11 to 20. On [ten fresh phrases](notes/stage2-findings.md#fresh-phrases-after-freezing-retrieval) run once after freezing retrieval, the right clip won 7/10 times and the right window won **5/10**. All four object descriptions passed, but only one of six interactions did. The same footage and labels were used throughout.
+A correct answer requires the right clip **and** a timestamp inside a visually reviewed interval, or a rejection for an absent request. Of 16 genuine requests, 14 landed inside their window, one was rejected and one was mislocalized. The 12 evaluation questions were excluded from rejection tuning. All use familiar footage and eight were used during earlier retrieval development. These are local judgments, with no official answer key.
 
-**Latency.** In the original four-clip comparison, Q01–Q09 took **35% longer** on average after warm-up (424.89 to 573.72 ms per query, including refinement). The four interaction queries skipped refinement, lowering the overall mean even as p95 rose from 586.86 to 854.62 ms. A [later run](notes/stage2-findings.md#wording-revision) measured 693.56 ms mean and 1206.64 ms p95 across all 13.
+[20 questions](queries.json) · [Frozen answers](reports/stage3/baseline/answers.json) · [New answers](answers.json) · [All results by query](reports/stage3/evaluation.json) · [Calibration and errors](notes/stage3-findings.md) · [Agent log](AGENT_LOG.md)
 
-[Questions](queries.json) / [Baseline answers](reports/stage2/baseline/answers.json) / [Stage 2 answers](answers.json) / [Full contact sheet](reports/contact_sheet.jpg) / [Experiment and limitations](notes/stage2-findings.md)
+## What changed
 
-## Run
+The [Stage 2 retriever](https://github.com/Super-cod/ai2see-video-search/tree/ec904defddec853f71846b094b57599c91e2e563) ranks frames at 2 fps with CLIP, overlapping crops, and person-level features for supported actions. An ordered query can also restrict the candidate times. I kept the existing index and ranking weights.
 
-Use Python 3.11 in a virtual environment with FFmpeg and ffprobe on PATH. Install compatible PyTorch and torchvision builds for your hardware. The tested versions are in [requirements.txt](requirements.txt). CPU runs are supported and may be substantially slower. Put all four MP4s in an untracked folder. First use downloads about 842 MB of pretrained weights.
+The [rejection check](videoseek/rejection.py) tests the proposed moment on the fixed grid before any higher-rate refinement. It measures visual support without pose bonuses, checks whether a foreground phrase matches more strongly elsewhere, and compares explicit object colors against alternatives. It also rejects an impossible ordering. A retained scene candidate can then be refined at 6 fps. Scores in FOUND answers are ranking values, not probabilities.
+
+![Eight visual checks, including the two mistakes](reports/stage3/evidence.jpg)
+
+[Baseline contact sheet](reports/stage3/baseline/contact_sheet.jpg) · [Stage 3 contact sheet](reports/stage3/contact_sheet.jpg) · [Decision diagnostics](reports/stage3/run_stats.json)
+
+## Reproduce locally
+
+Use Python 3.11, FFmpeg and ffprobe on PATH. The tested PyTorch and torchvision versions are in [requirements.txt](requirements.txt). Choose compatible builds for the machine. First use downloads pretrained CLIP and Keypoint R-CNN weights. Supply the four clips as V1.mp4 through V4.mp4 in a separate directory. Run from the repository root.
 
 ```sh
 python -m pip install -r requirements.txt
-python main.py index --videos videos --out index
-python main.py search --index index --queries queries.json --out answers.json
+python main.py index --videos ../videos --out ../video-index
+python main.py search --index ../video-index --videos ../videos --queries queries.json --out answers.json --stats-out reports/stage3/run_stats.json
+python main.py report --index ../video-index --videos ../videos --queries queries.json --answers answers.json --out reports/stage3/contact_sheet.jpg
+python -m eval.rejection --out reports/stage3/evaluation.json
+python -m unittest discover -s tests
 ```
 
-Use a fresh index directory for Stage 2. Each unique filename stem becomes its clip ID. Input is a JSON array with `id` and `text`. Output preserves order with `id`, `status`, `video_id`, `time_s` from clip start and `score`. This checkpoint always returns a best-effort `FOUND`. Scores are for ranking within a question and are uncalibrated.
+An existing four-clip Stage 2 index can be reused. The scorer and tests run without model weights or source videos. Use `python -m eval.rejection` to inspect the committed results without rewriting them. The historical `eval.score` command defaults to the archived 13 Stage 2 answers. The Stage 3 reports live under `reports/stage3/`.
 
-The index holds global vectors, timestamps, metadata and `regions.npz` for detail views, boxes, keypoints and torso colors. A second process can answer from these files. If videos are reachable, only scene queries reopen a short window to refine timestamps. Use `--videos NEW_DIRECTORY` after moving the footage or `--no-refine` to use the saved grid alone. The contact sheet requires the original videos. Keep source footage, indexes and caches outside Git.
-
-## Results
-
-| ID | Evidence | Stage 1 on four clips | Stage 2 |
-|---|---|---|---|
-| Q01 | Waiting room | V1 3.50 s | V1 25.67 s |
-| Q02 | White bus | V2 17.00 s | V2 19.50 s |
-| Q03 | Cyclist | V2 35.33 s | V2 35.17 s |
-| Q04 | Pink bench | V1 53.50 s | V1 32.00 s |
-| Q05 | Pedestrian after vehicles | V2 54.17 s | V2 54.17 s |
-| Q06 | Backpack | V1 7.00 s | V1 18.50 s |
-| Q07 | Hydrant | V2 11.33 s | V2 11.33 s |
-| Q08 | Drink dispensers | V3 57.67 s | V3 12.50 s |
-| Q09 | Snack packets | V4 1.00 s | V4 51.83 s |
-| Q10 | Red top left of chairs | V3 52.83 s | V3 8.00 s |
-| Q11 | Bending over a bag | V1 53.50 s | V4 30.00 s |
-| Q12 | Reaching for drinks | V3 52.83 s | V3 46.50 s |
-| Q13 | Getting up from a chair | V1 57.33 s | V4 9.50 s |
-
-![Eight detail views at the returned timestamps, manually cropped for review](reports/stage2/details.jpg)
-
-These close-ups were selected for inspection after retrieval. The index uses no manual locations, labels, source annotations or query IDs. Compare [the original full frames](reports/stage2/baseline/contact_sheet.jpg) with [the new full frames](reports/contact_sheet.jpg).
-
-## Method and trade-offs
-
-- Sample at 2 fps, scaling to 640 px wide. The 0.5 s grid costs 120 encodings of the whole scene per minute. FFmpeg uses upward rounding to preserve the source picture at or just before a sample. A number-encoded test clip checks the timestamps.
-- Encode the whole frame and three overlapping crops with [CLIP ViT-B/32](https://huggingface.co/openai/clip-vit-base-patch32/tree/3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268). Average three normalized text prompts and renormalize. A scene score is 65% whole-frame cosine plus 35% highest crop cosine. Apply that formula to both the saved grid and the optional 6 fps refinement window within half a second of its winner.
-- [Torchvision Keypoint R-CNN COCO_V1](https://download.pytorch.org/models/keypointrcnn_resnet50_fpn_coco-fc266e95.pth) supplies up to six person detections per sample. For supported actions, add posture and garment evidence to each person's visual match before choosing the maximum. Keep these answers on the indexed grid. See [the scoring rules](notes/stage2-findings.md#scoring).
-- For a recognized ordering clause, find the strongest mean anchor evidence within a single video. Restrict the subject search to frames after the latest or before the earliest anchor. A departure phrase adds two seconds. If there are no eligible frames, warn and log the fallback to an unordered result. Q05 used no fallback.
-
-The build grew from **26.98 to 83.42 seconds** and the saved index from **494,318 to 3,862,359 bytes**. Earlier top-one hits stayed at 5/5. For the bus, the number of qualifying frames in the top five dropped from five to four. The cyclist gained one. [Full performance measurements and paired ranks](notes/stage2-findings.md) include the latency regression and the effect of dropping local refinement for actions.
-
-## Verification
-
-Run these commands after indexing. Evaluation reads the windows offline. Retrieval never loads them.
-
-```sh
-python -m unittest discover -s tests -v
-python main.py search --index index --queries queries.json --out answers.json --stats-out reports/stage2/wording-run.json
-python main.py report --index index --queries queries.json --answers answers.json --out reports/contact_sheet.jpg
-python -m eval.score --answers answers.json --out reports/evaluation.json
-python -m eval.paired --index index --out reports/stage2 --illustrate Q11
-python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/stage2/wording-repeat.json
-python main.py search --index index --queries eval/paraphrases.json --out reports/stage2/paraphrases-after.json
-python -m eval.diagnostics --index index
-python -m eval.review
-```
-
-The first Stage 2 commit, `c3d7eb0`, saved the baseline results and [prediction](notes/stage2-hypothesis.md) before evaluating the new method. To reproduce the baseline independently, check out `a0851d1c2b772ffa639785b4111a40f0717fac34` in a separate worktree. Use that checkout's two CLI commands with all four videos, a separate output index and the **combined** queries file from this snapshot. The previous two-clip results remain available at that commit.
-
-The wording comparison uses a separate reference point. To regenerate `paraphrases-before.json`, run the paraphrase search above from a worktree at `dc5872b` with the current paraphrase file, the same Stage 2 index and the original videos. Pass absolute paths for these inputs and the output. Run the diagnostics from the latest checkout.
+To replay the baseline, check out `ec904defddec853f71846b094b57599c91e2e563` in a separate worktree. Run its search command using absolute paths to the same index, videos, current 20-question file and a separate output file. Supply that file to `python -m eval.rejection --baseline PATH` from this checkout.
 
 ## Attribution
 
-The clips are AI2SEE excerpts of MEVA from Kitware and IARPA under CC BY 4.0. The contact sheets and evidence panels use resized and cropped frames with captions. See [CREDIT.txt](CREDIT.txt). CLIP follows [Radford et al., 2021](https://proceedings.mlr.press/v139/radford21a.html). Models use pretrained weights without fine-tuning.
-
-AI assistance covered implementation, visual review, testing and documentation. [Agent log](AGENT_LOG.md) / [Changelog](CHANGELOG.md)
+AI2SEE provided excerpts from MEVA by Kitware and IARPA, licensed under CC BY 4.0. The evidence panels and contact sheets contain resized, cropped and captioned frames. See [CREDIT.txt](CREDIT.txt). AI assistance covered implementation, literature review, frame inspection, testing and writing. [Stage 2 findings](notes/stage2-findings.md) · [Changelog](CHANGELOG.md)

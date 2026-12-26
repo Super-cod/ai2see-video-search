@@ -1,0 +1,283 @@
+{
+  "model_load_s": 26.01,
+  "queries": 20,
+  "decisions": [
+    {
+      "id": "Q01",
+      "candidate": "V1",
+      "grid_s": 25.5,
+      "reasons": [],
+      "visual": 0.33069,
+      "subject": "indoor waiting area",
+      "subject_local": 0.33363,
+      "subject_gap": 0.0
+    },
+    {
+      "id": "Q02",
+      "candidate": "V2",
+      "grid_s": 19.5,
+      "reasons": [],
+      "visual": 0.34784,
+      "subject": "large white bus",
+      "subject_local": 0.31878,
+      "subject_gap": 0.0,
+      "requested_color": "white",
+      "best_color": "white",
+      "color_gap": 0.0
+    },
+    {
+      "id": "Q03",
+      "candidate": "V2",
+      "grid_s": 35.0,
+      "reasons": [],
+      "visual": 0.29417
+    },
+    {
+      "id": "Q04",
+      "candidate": "V1",
+      "grid_s": 32.0,
+      "reasons": [],
+      "visual": 0.26578
+    },
+    {
+      "id": "Q05",
+      "candidate": "V2",
+      "grid_s": 54.5,
+      "reasons": [],
+      "visual": 0.25384
+    },
+    {
+      "id": "Q06",
+      "candidate": "V1",
+      "grid_s": 18.5,
+      "reasons": [],
+      "visual": 0.27306,
+      "subject": "camouflage-pattern backpack",
+      "subject_local": 0.27859,
+      "subject_gap": 0.00515
+    },
+    {
+      "id": "Q07",
+      "candidate": "V2",
+      "grid_s": 11.0,
+      "reasons": [],
+      "visual": 0.29795,
+      "subject": "small red fire hydrant",
+      "subject_local": 0.28294,
+      "subject_gap": 4e-05,
+      "requested_color": "red",
+      "best_color": "orange",
+      "color_gap": 0.00729
+    },
+    {
+      "id": "Q08",
+      "candidate": "V3",
+      "grid_s": 12.5,
+      "reasons": [
+        "weak_subject",
+        "subject_stronger_elsewhere"
+      ],
+      "visual": 0.27448,
+      "subject": "silver drink dispensers",
+      "subject_local": 0.22337,
+      "subject_gap": 0.04844
+    },
+    {
+      "id": "Q09",
+      "candidate": "V4",
+      "grid_s": 52.0,
+      "reasons": [],
+      "visual": 0.28998,
+      "subject": "orange snack packets",
+      "subject_local": 0.2753,
+      "subject_gap": 0.00069,
+      "requested_color": "orange",
+      "best_color": "blue",
+      "color_gap": 0.00045
+    },
+    {
+      "id": "Q10",
+      "candidate": "V3",
+      "grid_s": 8.0,
+      "reasons": [],
+      "visual": 0.34575
+    },
+    {
+      "id": "Q11",
+      "candidate": "V4",
+      "grid_s": 30.0,
+      "reasons": [],
+      "visual": 0.25974
+    },
+    {
+      "id": "Q12",
+      "candidate": "V3",
+      "grid_s": 46.5,
+      "reasons": [],
+      "visual": 0.32856
+    },
+    {
+      "id": "Q13",
+      "candidate": "V4",
+      "grid_s": 9.5,
+      "reasons": [],
+      "visual": 0.30403
+    },
+    {
+      "id": "Q14",
+      "candidate": "V3",
+      "grid_s": 45.5,
+      "reasons": [
+        "subject_stronger_elsewhere"
+      ],
+      "visual": 0.3233,
+      "subject": "cyclist",
+      "subject_local": 0.24693,
+      "subject_gap": 0.02069
+    },
+    {
+      "id": "Q15",
+      "candidate": "V1",
+      "grid_s": 8.5,
+      "reasons": [],
+      "visual": 0.29405,
+      "subject": "small freestanding sign",
+      "subject_local": 0.2564,
+      "subject_gap": 0.00841
+    },
+    {
+      "id": "Q16",
+      "candidate": "V2",
+      "grid_s": 57.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.29528,
+      "subject": "bright yellow school bus",
+      "subject_local": 0.27557,
+      "subject_gap": 0.00387,
+      "requested_color": "yellow",
+      "best_color": "orange",
+      "color_gap": 0.01837
+    },
+    {
+      "id": "Q17",
+      "candidate": "V1",
+      "grid_s": 18.5,
+      "reasons": [],
+      "visual": 0.26956,
+      "subject": "light-colored handbag",
+      "subject_local": 0.29221,
+      "subject_gap": 0.00184
+    },
+    {
+      "id": "Q18",
+      "candidate": "V4",
+      "grid_s": 53.5,
+      "reasons": [
+        "subject_stronger_elsewhere",
+        "competing_color"
+      ],
+      "visual": 0.31355,
+      "subject": "bright yellow motorcycle helmet",
+      "subject_local": 0.23596,
+      "subject_gap": 0.02983,
+      "requested_color": "yellow",
+      "best_color": "white",
+      "color_gap": 0.01335
+    },
+    {
+      "id": "Q19",
+      "candidate": "V1",
+      "grid_s": 35.0,
+      "reasons": [],
+      "visual": 0.30249
+    },
+    {
+      "id": "Q20",
+      "candidate": "V1",
+      "grid_s": 34.5,
+      "reasons": [
+        "competing_color"
+      ],
+      "visual": 0.27238,
+      "subject": "red bicycle",
+      "subject_local": 0.26021,
+      "subject_gap": 0.01143,
+      "requested_color": "red",
+      "best_color": "black",
+      "color_gap": 0.01286
+    }
+  ],
+  "modes": [
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "stand",
+    "bend",
+    "reach",
+    "rise",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "reach",
+    "scene"
+  ],
+  "coarse_query_ms": [
+    556.2,
+    395.0,
+    27.2,
+    26.6,
+    80.7,
+    64.2,
+    363.4,
+    60.1,
+    316.5,
+    33.0,
+    27.8,
+    30.9,
+    29.8,
+    53.0,
+    51.1,
+    315.9,
+    56.1,
+    495.0,
+    28.2,
+    451.6
+  ],
+  "refine_query_ms": [
+    915.5,
+    1080.0,
+    853.1,
+    1084.7,
+    919.1,
+    716.2,
+    867.4,
+    0.0,
+    719.9,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1226.2,
+    0.0,
+    2100.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "warm_total_s": 13.9541,
+  "mean_query_ms": 697.7,
+  "frames_indexed": 480,
+  "ordering_fallbacks": [],
+  "diversity_moves": []
+}

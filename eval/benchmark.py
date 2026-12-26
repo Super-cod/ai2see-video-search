@@ -35,7 +35,8 @@ def main():
         result = search(args.index, src, Path(tmp) / "answers.json",
                         videos_dir=args.videos, verbose=False)
     stats = result["stats"]
-    if any(t == 0 and m in ("scene", "global") for t, m in zip(stats["refine_query_ms"], stats["modes"])):
+    if any(t == 0 and m in ("scene", "global") and a["status"] == "FOUND"
+           for t, m, a in zip(stats["refine_query_ms"], stats["modes"], result["answers"])):
         raise ValueError("refinement unavailable for some queries, check --videos")
     coarse = np.array(stats["coarse_query_ms"][n:])
     refine = np.array(stats["refine_query_ms"][n:])
