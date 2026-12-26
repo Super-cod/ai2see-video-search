@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-26 - Stage 2 wording and cue review
+
+- Expanded action matching and filtered common noun uses of stand. Kept the index format and original CLIP query text unchanged.
+- Added 24 development paraphrases with predictions from both versions, controlled cue removal, regression tests and a new timing run.
+
+## 2026-12-26 - Stage 2
+
+- Ran the untouched Stage 1 CLI against four clips and 13 questions before editing code. Saved answers, measurements, contact sheet and a prediction for the bending query in c3d7eb0.
+- Added three overlapping views per frame, person-centered crops, COCO keypoints and torso colors. Version 2 stores them in regions.npz. The reader still opens version 1 indexes.
+- Rank scene and person evidence together for four interaction types. Score scene refinement with the same scene formula. Keep interaction answers on the sampled grid.
+- Added matched rankings, a paired evidence sheet, local evaluation windows and six interaction tests. The historical Stage 1 probe and notes still refer to two clips.
+
+
 ## 2026-12-26 - Stage 1 evaluation and baseline review
 
 - Added offline, visually reviewed time windows and a script to check the five

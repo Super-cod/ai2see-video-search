@@ -1,22 +1,9 @@
-"""Query the index and produce checkpoint answers.
+"""Search saved scene and interaction vectors.
 
-Scoring: every frame vector and every query vector is L2-normalised, so their dot
-product is a cosine similarity in [-1, 1].  The reported `score` is that cosine
-for the frame we return (after refinement, if it ran).  It is a ranking score, not
-a probability: absolute values depend on the query wording, and only comparisons
-between frames for the same query are meaningful.  Stage 1 has no rejection
-threshold.
-
-Three steps per query:
-  1. parse    - normalise the wording and pull out any "after X" / "before X"
-                ordering constraint (videoseek/temporal.py).
-  2. coarse   - one matrix product over the saved index.  With an ordering
-                constraint the anchors are retrieved first and the subject search
-                is restricted to the frames on the correct side of them.
-  3. refine   - re-score a +/-0.5 s window around the winner at a higher frame
-                rate, so the timestamp is not quantised to the indexing grid.
-                Skipped, with a warning on stderr, when the source video is not
-                reachable from the index.
+Ordinary queries use the same whole-frame / tile formula on the index and
+during local refinement. Pose queries stay on the index grid: a new global
+cosine cannot be compared to a score that also includes posture and color.
+The returned score is a ranking statistic, not a calibrated probability.
 """
 
 from __future__ import annotations
@@ -32,6 +19,9 @@ import numpy as np
 from .embed import ClipEmbedder
 from .frames import frames_in_window
 from .index import IndexReader
+from .ranking import rank, scene_score
+from .regions import detail_views
+from PIL import Image
 from .temporal import normalise_query, parse_temporal
 
 
@@ -43,6 +33,7 @@ class Hit:
     video_id: str
     time_s: float
     score: float
+    mode: str = "global"
     refined: bool = False
     constraint: Optional[Dict] = None
     candidates: List[Dict] = field(default_factory=list)
@@ -196,7 +187,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
 
         qvec = embedder.embed_text(subject_text)
         subject_vectors.append(qvec)
-        sims = index.embeddings @ qvec
+        sims, mode = rank(index, qvec, subject_text)
 
         mask = np.ones(len(index), dtype=bool)
         diag = None
@@ -212,7 +203,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
             query_id=q["id"], text=q["text"], subject_text=subject_text,
             video_id=index.video_ids[int(index.video_idx[best])],
             time_s=float(index.times[best]),
-            score=float(sims[best]),
+            score=float(sims[best]), mode=mode,
             constraint=diag,
             candidates=[
                 {
@@ -231,7 +222,8 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
         best_score, best_time, best_video = hit.score, hit.time_s, hit.video_id
         refined = False
         video_path = index.video_path(best_video, videos_dir)
-        if refine and video_path:
+        local_search = refine and hit.mode in ("global", "scene")
+        if local_search and video_path:
             t1 = time.perf_counter()
             with tempfile.TemporaryDirectory() as tmp:
                 paths, times = frames_in_window(
@@ -254,14 +246,23 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
                 if paths:
                     vectors = embedder.embed_image_paths(paths)
                     local = vectors @ qvec
+                    if hit.mode == "scene":
+                        crops = []
+                        for path in paths:
+                            with Image.open(path) as img:
+                                crops.extend(detail_views(img.convert("RGB")))
+                        tiles = (embedder.embed_crops(crops) @ qvec).reshape(len(paths), 3)
+                        local = scene_score(local, tiles)
                     j = int(np.argmax(local))
                     if float(local[j]) > best_score:
                         best_score = float(local[j])
                         best_time = float(times[j])
                         refined = True
             refine_times.append(time.perf_counter() - t1)
-        elif refine:
+        elif local_search:
             print(f"[warn] {q['id']}: source video for {best_video} not found, skipping refinement", file=sys.stderr)
+        if not local_search or not video_path:
+            refine_times.append(0.)
 
         hit.score = round(best_score, 4)
         hit.time_s = round(best_time, 2)
@@ -290,6 +291,7 @@ def search(index_dir: str, queries_path: str, out_path: str, top_k: int = 50,
     stats = {
         "model_load_s": round(model_load_s, 2),
         "queries": len(queries),
+        "modes": [h.mode for h in hits],
         "coarse_query_ms": [round(t * 1000, 1) for t in coarse_times],
         "refine_query_ms": [round(t * 1000, 1) for t in refine_times],
         "warm_total_s": round(warm_total_s, 4),

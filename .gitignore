@@ -12,6 +12,11 @@ frames/
 hf-cache/
 *.bin
 *.safetensors
+*.pt
+*.pth
+*.npy
+*.npz
+*.onnx
 __pycache__/
 *.pyc
 .venv/

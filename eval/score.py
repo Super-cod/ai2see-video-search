@@ -38,7 +38,7 @@ def score(labels, answers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--answers", type=Path, default=Path("answers.json"))
-    parser.add_argument("--labels", type=Path, default=Path(__file__).with_name("windows.json"))
+    parser.add_argument("--labels", type=Path, default=Path(__file__).with_name("stage2_windows.json"))
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     result = score(json.loads(args.labels.read_text()), json.loads(args.answers.read_text()))

@@ -1,0 +1,45 @@
+{
+  "model_load_s": 19.13,
+  "queries": 10,
+  "modes": [
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "scene",
+    "bend",
+    "scene",
+    "scene",
+    "reach",
+    "scene"
+  ],
+  "coarse_query_ms": [
+    306.0,
+    54.0,
+    19.7,
+    12.7,
+    12.9,
+    14.0,
+    11.5,
+    12.1,
+    13.8,
+    17.3
+  ],
+  "refine_query_ms": [
+    1529.3,
+    690.7,
+    948.1,
+    716.7,
+    618.4,
+    0.0,
+    612.7,
+    669.0,
+    0.0,
+    691.5
+  ],
+  "warm_total_s": 6.9546,
+  "mean_query_ms": 695.5,
+  "frames_indexed": 480,
+  "ordering_fallbacks": [],
+  "diversity_moves": []
+}

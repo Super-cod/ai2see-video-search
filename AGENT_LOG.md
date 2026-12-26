@@ -1,3 +1,17 @@
+# Stage 2 agent log
+
+| Instruction | Verification | Decision |
+|---|---|---|
+| Freeze the baseline before editing. | Confirmed clean a0851d1 and ran index, search and report over the combined packet. Inspected V1 at 53.50 s and the original V4 hallway sequence. | Saved the results, local windows and Q11 prediction in c3d7eb0 before evaluating the proposed change. |
+| Test the Q11 miss. | Matched all 480 clip IDs, timestamps and global vectors. The first in-window frame ranked 163rd globally and 121st with crops alone. | Combine posture, garment color and person-centered visual evidence on the same detection. Added a synthetic case where an upright distractor wins on global cosine. |
+| Inspect the winning action frames. | A lateral wrist cue selected V3 at 48 s. Using both axes selected 47 s, where the hand was hard to see. Reviewed neighboring frames. | Smooth sustained poses inside each clip. At 46.50 s the arm is visibly extended. Keep short rising transitions unsmoothed. This is development-set iteration. |
+| Check for regressions and cost. | Compared earlier answers and top-five evidence on both indexes. The bus lost one top-five hit, while the cyclist gained one. | Report the regression, additional disk and build costs, and the difference in local refinement policy. |
+| Check the reviewer's wording concern. | Wrote 24 variants and ran them on dc5872b before editing. Tested noun uses of stands, alternative actions and ambiguous object handling. All 13 original outputs remained byte-identical. | Expanded the action rules. Logged all four remaining paraphrase misses and avoided treating these as held-out measurements. |
+| Verify the contribution of each cue. | Replayed each original action query while removing pose, color or smoothing separately. Only removing pose reduced the hit count. | Recorded the exact winning frames for every condition and retained the original scoring weights. |
+| Check fresh wording after the code freeze. | Fixed ten phrases and their targets, ran 99514e4 once and scored against existing windows. Seven clips and five timestamps passed. Checked the 35% scene slowdown on 45 observations per method. | Report the interaction misses separately, leave retrieval unchanged and distinguish the tested code SHA from the report snapshot. |
+
+AI assistance covered implementation, inspection of sampled frames, scoring, tests and writing. Evaluation windows are retrospective visual judgments. No official answer key was available.
+
 # Stage 1 agent log
 
 | Instruction | Verification | Decision |

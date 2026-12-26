@@ -1,26 +1,22 @@
-# Find the moment
+# Find the moment / Stage 2
 
-AI2SEE Stage 1 semantic video retrieval. A natural-language question returns one video ID and a timestamp in seconds from the start of that clip. The frame index persists across processes.
+**Stage 2 branch** [`stage2/details`](https://github.com/Super-cod/ai2see-video-search/tree/stage2/details) · **Frozen retrieval code** [`99514e496130cca221e40457572406483b154a71`](https://github.com/Super-cod/ai2see-video-search/commit/99514e496130cca221e40457572406483b154a71)
 
-## Results
+This report adds an evaluation of that frozen code. For the full snapshot including the report, use `git rev-parse HEAD` on the updated Stage 2 branch.
 
-| ID | Requested evidence | Video | Seconds | Cosine |
-|---|---|---|---:|---:|
-| Q01 | Waiting area with rows of benches | V1 | 3.50 | 0.3290 |
-| Q02 | Large white bus in the foreground | V2 | 17.00 | 0.3487 |
-| Q03 | Cyclist between parked cars | V2 | 35.33 | 0.2873 |
-| Q04 | Person seated on the pink bench near windows | V1 | 53.50 | 0.2509 |
-| Q05 | Pedestrian walking left after the bus and bicycle leave | V2 | 54.17 | 0.2460 |
+Search four silent clips with natural-language questions. The command line returns one video ID, timestamp and ranking score per question.
 
-[Input questions](queries.json) / [Machine-readable answers](answers.json) / [Visual checks and weak result](notes/stage1-findings.md)
+**Result on the supplied development set.** The frozen baseline returned a frame inside the reviewed window for 9 of 13 questions. Stage 2 returned 13 of 13. All four changes from miss to hit were interactions. The four small-object queries already passed on the global baseline. The windows were selected after inspecting the baseline, and I used the same clips to develop the rules. This is a regression check on one packet, not a held-out accuracy estimate.
 
-![Five retrieved frames with query IDs, clip IDs, timestamps and cosine scores](reports/contact_sheet.jpg)
+**Sensitivity to wording.** On 24 variants used during rule development, window hits rose from 11 to 20. On [ten fresh phrases](notes/stage2-findings.md#fresh-phrases-after-freezing-retrieval) run once after freezing retrieval, the right clip won 7/10 times and the right window won **5/10**. All four object descriptions passed, but only one of six interactions did. The same footage and labels were used throughout.
 
-The [offline check](reports/evaluation.json) found the correct clip and a timestamp in the [reviewed windows](eval/windows.json) for all five examples. These are retrospective development checks. The two indoor questions mainly test clip selection because the scene persists throughout V1. The small packet cannot establish accuracy on unseen footage.
+**Latency.** In the original four-clip comparison, Q01–Q09 took **35% longer** on average after warm-up (424.89 to 573.72 ms per query, including refinement). The four interaction queries skipped refinement, lowering the overall mean even as p95 rose from 586.86 to 854.62 ms. A [later run](notes/stage2-findings.md#wording-revision) measured 693.56 ms mean and 1206.64 ms p95 across all 13.
+
+[Questions](queries.json) / [Baseline answers](reports/stage2/baseline/answers.json) / [Stage 2 answers](answers.json) / [Full contact sheet](reports/contact_sheet.jpg) / [Experiment and limitations](notes/stage2-findings.md)
 
 ## Run
 
-Use Python 3.11 in a clean virtual environment with FFmpeg and ffprobe on PATH. Install the PyTorch build for your hardware and the remaining dependencies with the command below. The default device is CUDA if available, otherwise CPU. The first run needs network access to cache the public model weights (about 605 MB). The supplied MP4s are local only. Use the directory containing them as the videos argument.
+Use Python 3.11 in a virtual environment with FFmpeg and ffprobe on PATH. Install compatible PyTorch and torchvision builds for your hardware. The tested versions are in [requirements.txt](requirements.txt). CPU runs are supported and may be substantially slower. Put all four MP4s in an untracked folder. First use downloads about 842 MB of pretrained weights.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -28,81 +24,63 @@ python main.py index --videos videos --out index
 python main.py search --index index --queries queries.json --out answers.json
 ```
 
-Filenames without the final extension become clip IDs. Use unique stems. Input is an array of objects with `id` and `text`. Output preserves input order, with one object containing `id`, `status`, `video_id`, `time_s` and `score`. All Stage 1 questions receive a best-effort `FOUND`. The system does not yet reject absent events.
+Use a fresh index directory for Stage 2. Each unique filename stem becomes its clip ID. Input is a JSON array with `id` and `text`. Output preserves order with `id`, `status`, `video_id`, `time_s` from clip start and `score`. This checkpoint always returns a best-effort `FOUND`. Scores are for ranking within a question and are uncalibrated.
 
-```sh
-python main.py report --index index --answers answers.json --queries queries.json --out reports/contact_sheet.jpg
-```
+The index holds global vectors, timestamps, metadata and `regions.npz` for detail views, boxes, keypoints and torso colors. A second process can answer from these files. If videos are reachable, only scene queries reopen a short window to refine timestamps. Use `--videos NEW_DIRECTORY` after moving the footage or `--no-refine` to use the saved grid alone. The contact sheet requires the original videos. Keep source footage, indexes and caches outside Git.
 
-The saved index records local source paths. If footage moves, add `--videos NEW_DIRECTORY` to search or report. Without accessible clips, search warns and uses the saved coarse results. Use `--no-refine` to request this explicitly. Rendering the contact sheet requires the clips. Keep index files, original videos and model caches out of Git.
+## Results
 
-## Design
+| ID | Evidence | Stage 1 on four clips | Stage 2 |
+|---|---|---|---|
+| Q01 | Waiting room | V1 3.50 s | V1 25.67 s |
+| Q02 | White bus | V2 17.00 s | V2 19.50 s |
+| Q03 | Cyclist | V2 35.33 s | V2 35.17 s |
+| Q04 | Pink bench | V1 53.50 s | V1 32.00 s |
+| Q05 | Pedestrian after vehicles | V2 54.17 s | V2 54.17 s |
+| Q06 | Backpack | V1 7.00 s | V1 18.50 s |
+| Q07 | Hydrant | V2 11.33 s | V2 11.33 s |
+| Q08 | Drink dispensers | V3 57.67 s | V3 12.50 s |
+| Q09 | Snack packets | V4 1.00 s | V4 51.83 s |
+| Q10 | Red top left of chairs | V3 52.83 s | V3 8.00 s |
+| Q11 | Bending over a bag | V1 53.50 s | V4 30.00 s |
+| Q12 | Reaching for drinks | V3 52.83 s | V3 46.50 s |
+| Q13 | Getting up from a chair | V1 57.33 s | V4 9.50 s |
 
-1. **Sample once.** FFmpeg emits two frames per second at 640 px wide. The 0.5 s spacing costs 120 encodings per minute and gives several chances to catch actions lasting a few seconds. Very short events can fall between samples. The filter uses `fps=2:round=up` with `showinfo` so that the picture at a grid point is the source frame at or just before it on the supplied 30 fps footage. Pixel-encoded test clips check the timestamp behavior.
-2. **Store the scene.** Resize the entire frame to 224 by 224. This distorts shapes but retains the edges where vehicles enter. Center cropping a 16:9 image loses about 22% from each side. Save normalized CLIP vectors in float16 in `embeddings.npy`, times and video rows in `frames.npz`, and model, sampling and clip information in `meta.json`. Temporary JPEGs are discarded.
-3. **Rank independently.** Remove leading request words and encode the description alone, as a photo caption and as a surveillance caption. Normalize each text vector, average and normalize again. On reload the image vectors are renormalized in float32. Their dot products with the query give cosine similarity in [-1, 1]. Larger values indicate a stronger relative match for this query. Scores are uncalibrated and cannot be read as probabilities. Two questions can share a frame. The optional `--diversify` heuristic changes this behavior and was off for the reported results.
-4. **Handle simple order.** For a recognized before/after clause, find each anchor's peak in each clip. Choose the clip with the highest mean anchor peak. Available time only breaks a tie. Search strictly after the latest peak or before the earliest. For departure phrases such as "after the bus leaves", require a two-second delay. If the selected clip has no eligible frame, the Stage 1 baseline warns, records the query in `ordering_fallbacks` and searches that clip without the time constraint. The returned score measures the subject. A peak is only a proxy for an event boundary. The rules do not track objects, infer direction or reliably handle nested events.
-5. **Refine locally.** Reuse the text vector to score a one-second window around the winner at 6 fps. Keep an improvement only within the active time constraint. Only this small window needs the source video during search. Report seconds rounded to two decimals.
+![Eight detail views at the returned timestamps, manually cropped for review](reports/stage2/details.jpg)
 
-## Measured performance
+These close-ups were selected for inspection after retrieval. The index uses no manual locations, labels, source annotations or query IDs. Compare [the original full frames](reports/stage2/baseline/contact_sheet.jpg) with [the new full frames](reports/contact_sheet.jpg).
 
-Tested on Windows with an NVIDIA GeForce RTX 3050 Laptop GPU, Python 3.11.9, PyTorch 2.11.0+cu128, Transformers 4.57.6 and FFmpeg 9.1. The default model and processor use [openai/clip-vit-base-patch32 at revision 3d74acf](https://huggingface.co/openai/clip-vit-base-patch32/tree/3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268). The full revision is recorded in [index statistics](reports/index_stats.json).
+## Method and trade-offs
 
-| Measurement | Result |
-|---|---:|
-| Inputs | 2 clips, each 60 s at 1920 x 1080, 30 fps |
-| Frames indexed | 240 total, 120 per clip |
-| Saved index size, all three files | 247,904 bytes |
-| Index build including cached model load | 29.72 s |
-| Model load within index build | 17.21 s |
-| Fresh search process model load | 21.17 s |
-| Five questions after loading, including first inference | 2.598 s |
+- Sample at 2 fps, scaling to 640 px wide. The 0.5 s grid costs 120 encodings of the whole scene per minute. FFmpeg uses upward rounding to preserve the source picture at or just before a sample. A number-encoded test clip checks the timestamps.
+- Encode the whole frame and three overlapping crops with [CLIP ViT-B/32](https://huggingface.co/openai/clip-vit-base-patch32/tree/3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268). Average three normalized text prompts and renormalize. A scene score is 65% whole-frame cosine plus 35% highest crop cosine. Apply that formula to both the saved grid and the optional 6 fps refinement window within half a second of its winner.
+- [Torchvision Keypoint R-CNN COCO_V1](https://download.pytorch.org/models/keypointrcnn_resnet50_fpn_coco-fc266e95.pth) supplies up to six person detections per sample. For supported actions, add posture and garment evidence to each person's visual match before choosing the maximum. Keep these answers on the indexed grid. See [the scoring rules](notes/stage2-findings.md#scoring).
+- For a recognized ordering clause, find the strongest mean anchor evidence within a single video. Restrict the subject search to frames after the latest or before the earliest anchor. A departure phrase adds two seconds. If there are no eligible frames, warn and log the fallback to an unordered result. Q05 used no fallback.
 
-Index timing runs from model initialization through writing both arrays. It excludes downloading weights, interpreter startup and the final metadata write. The shared [index report](reports/index_stats.json) omits local file paths. Actual index size varies with path lengths. The [search timer](reports/run_stats.json) starts after loading the index, queries and model and ends before writing the output JSON.
-
-### Warm query latency
-
-The [benchmark](eval/benchmark.py) runs one warm-up pass and five measured passes over the five questions in one process. Each phase discards its first five observations. The [25 paired observations](reports/repeat_stats.json) use the original query order. Repetition measures runtime variation on this packet. It adds no new evaluation questions.
-
-| Phase | Mean (ms) | Median (ms) | P95 (ms) |
-|---|---:|---:|---:|
-| Coarse search | 18.36 | 13.40 | 39.48 |
-| Local refinement | 425.68 | 391.50 | 597.92 |
-| Combined | 444.04 | 416.60 | 612.16 |
-
-All five passes returned the same answers as the warm-up. Local refinement accounted for about 96% of mean processing time.
-
-The coarse phase covers parsing, text encoding, dot products and ranking. Refinement includes temporary files, FFmpeg seeking and decoding, local image encoding and scoring. Combined statistics use the sum of paired phase measurements before computing percentiles. The batch processes these phases separately. This is processing time per query and excludes model loading, queueing, output serialization and batch bookkeeping. P95 uses linear interpolation.
-
-## Weak result and diagnostic
-
-The cyclist is small in the wide shot. At 38 s the rider is near the edge, yet this frame ranked third for Q03. I tested whether crops rank clear side views higher. The [matched comparison](reports/tiles_probe.json) used all 240 timestamps at the same 640 px width and 2 fps. It compared frame rankings against the reviewed windows. A higher raw score alone cannot show an improvement when each frame gets four chances to match.
-
-| Query | Full-frame AP | Best crop AP | Mean crop AP |
-|---|---:|---:|---:|
-| Q03 cyclist | 0.7544 | 0.8480 | 0.8238 |
-| Q02 bus | 0.9736 | 0.6750 | 0.8758 |
-
-Average precision (AP) averages precision at each relevant frame's rank. Crops helped the cyclist ranking but hurt the bus ranking. All methods returned a first frame within the reviewed windows for both queries. The baseline keeps whole frames. See [criteria, other queries and limitations](notes/stage1-findings.md).
+The build grew from **26.98 to 83.42 seconds** and the saved index from **494,318 to 3,862,359 bytes**. Earlier top-one hits stayed at 5/5. For the bus, the number of qualifying frames in the top five dropped from five to four. The cyclist gained one. [Full performance measurements and paired ranks](notes/stage2-findings.md) include the latency regression and the effect of dropping local refinement for actions.
 
 ## Verification
 
-Run from the repository root after indexing. Only the offline evaluation tools read the labelled windows.
+Run these commands after indexing. Evaluation reads the windows offline. Retrieval never loads them.
 
 ```sh
 python -m unittest discover -s tests -v
-python main.py search --index index --queries queries.json --out answers.json --stats-out reports/run_stats.json
+python main.py search --index index --queries queries.json --out answers.json --stats-out reports/stage2/wording-run.json
+python main.py report --index index --queries queries.json --answers answers.json --out reports/contact_sheet.jpg
 python -m eval.score --answers answers.json --out reports/evaluation.json
-python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/repeat_stats.json
-python -m experiments.tiles_probe --index index --queries queries.json --out reports/tiles_probe.json
+python -m eval.paired --index index --out reports/stage2 --illustrate Q11
+python -m eval.benchmark --index index --queries queries.json --repeats 5 --out reports/stage2/wording-repeat.json
+python main.py search --index index --queries eval/paraphrases.json --out reports/stage2/paraphrases-after.json
+python -m eval.diagnostics --index index
+python -m eval.review
 ```
 
-The 24 regression tests use synthetic clips and controlled vectors. They run with NumPy, Pillow and FFmpeg without importing PyTorch or Transformers. The CLI and both model experiments require the full dependency file. The scoring script uses only the Python standard library.
+The first Stage 2 commit, `c3d7eb0`, saved the baseline results and [prediction](notes/stage2-hypothesis.md) before evaluating the new method. To reproduce the baseline independently, check out `a0851d1c2b772ffa639785b4111a40f0717fac34` in a separate worktree. Use that checkout's two CLI commands with all four videos, a separate output index and the **combined** queries file from this snapshot. The previous two-clip results remain available at that commit.
 
-AI assistance covered code review, implementation, test design, visual inspection and documentation. The [agent log](AGENT_LOG.md) records which checks led to each change.
+The wording comparison uses a separate reference point. To regenerate `paraphrases-before.json`, run the paraphrase search above from a worktree at `dc5872b` with the current paraphrase file, the same Stage 2 index and the original videos. Pass absolute paths for these inputs and the output. Run the diagnostics from the latest checkout.
 
-## Credits
+## Attribution
 
-The clips are AI2SEE excerpts from MEVA, Kitware and IARPA, CC BY 4.0. See [source and attribution details](CREDIT.txt). The contact sheet shows resized frames with captions. CLIP is described by Radford et al. in [Learning Transferable Visual Models From Natural Language Supervision](https://proceedings.mlr.press/v139/radford21a.html). The implementation uses Hugging Face Transformers, PyTorch, NumPy, Pillow and FFmpeg.
+The clips are AI2SEE excerpts of MEVA from Kitware and IARPA under CC BY 4.0. The contact sheets and evidence panels use resized and cropped frames with captions. See [CREDIT.txt](CREDIT.txt). CLIP follows [Radford et al., 2021](https://proceedings.mlr.press/v139/radford21a.html). Models use pretrained weights without fine-tuning.
 
-[Agent verification log](AGENT_LOG.md) / [Changelog](CHANGELOG.md)
+AI assistance covered implementation, visual review, testing and documentation. [Agent log](AGENT_LOG.md) / [Changelog](CHANGELOG.md)

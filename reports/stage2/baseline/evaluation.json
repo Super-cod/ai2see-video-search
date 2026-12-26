@@ -1,0 +1,72 @@
+{
+  "queries": 13,
+  "correct_clip": 11,
+  "window_hits": 9,
+  "details": [
+    {
+      "id": "Q01",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q02",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q03",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q04",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q05",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q06",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q07",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q08",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q09",
+      "clip_correct": true,
+      "in_window": true
+    },
+    {
+      "id": "Q10",
+      "clip_correct": true,
+      "in_window": false
+    },
+    {
+      "id": "Q11",
+      "clip_correct": false,
+      "in_window": false
+    },
+    {
+      "id": "Q12",
+      "clip_correct": true,
+      "in_window": false
+    },
+    {
+      "id": "Q13",
+      "clip_correct": false,
+      "in_window": false
+    }
+  ]
+}
